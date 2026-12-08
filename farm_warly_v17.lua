@@ -128,25 +128,26 @@ return function(k,on)
   return m[math.min(#m,v.count)] or 1
  end
  clear()
+ if k=='till' then Q.tilling=false elseif k=='farm' then Q.farmmode=0 end
  if not on then
   if k=='memory' then Q.memoryenabled=false end
   say(k..' off');return
  end
  if k=='till' then
-  local w=panel(108,235);local title=text(w,'2x2',0,-45,20);local mode=1;local dims={{2,2},{3,3},{2,5}}
+  local w=panel(115,120);local title=text(w,'2x2',0,-45,20);local mode=1;local dims={{2,2},{3,3},{2,5}}
   local grid,active,index,attempt,nexttry=nil,false,1,0,0
   local function setup()
    local x,y,z=p.Transform:GetWorldPosition();local map=TheWorld.Map
    local tx,tz=map:GetTileCoordsAtPoint(x,y,z);local cx,cy,cz=map:GetTileCenterPoint(tx,tz)
    if not cx or not cz then return false end
    local d=dims[mode];grid={}
-   for j=1,d[2] do for i=1,d[1] do grid[#grid+1]={x=cx+(i-(d[1]+1)/2)*(3.1/d[1]),z=cz+(j-(d[2]+1)/2)*(3.1/d[2])} end end
+   for j=1,d[2] do for i=1,d[1] do grid[#grid+1]={x=cx+(i-(d[1]+1)/2)*(3.7/d[1]),z=cz+(j-(d[2]+1)/2)*(3.7/d[2])} end end
    index=1;attempt=0;nexttry=0;return true
   end
   button(w,'farm_hoe',-35,0,function() active=false;mode=mode%#dims+1;setup();title:SetString(dims[mode][1]..'x'..dims[mode][2]) end)
   local go=button(w,'shovel',35,0,function()
-   if active then active=false;title:SetString('Paused');return end
-   if setup() then active=true;title:SetString('Till 0/'..#grid) end
+   if active then active=false;Q.tilling=false;title:SetString('Paused');return end
+   if setup() then Q.farmmode=0;Q.tilling=true;active=true;title:SetString('Till 0/'..#grid) end
   end)
   local c=p.HUD.controls;local overlay=c:AddChild(W('FarmGrid'));overlay:SetClickable(false);Q[k..'overlay']=overlay
   pcall(function() overlay:MoveToBack() end)
@@ -162,25 +163,30 @@ return function(k,on)
    local equipped=held and (held.prefab=='farm_hoe' or held.prefab=='golden_farm_hoe' or held:HasTag('farmtiller'))
    show(w,equipped or active)
    if not playing() or not equipped then overlay:Hide();return end
-   if not grid then setup() end
+   if not active then
+    local x,y,z=p.Transform:GetWorldPosition();local tx,tz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);local id=tostring(tx)..','..tostring(tz)
+    if Q.tilltile~=id or not grid then Q.tilltile=id;setup() end
+   elseif not grid then setup() end
    if not grid then overlay:Hide();return end
    overlay:Show();local wp=c:GetWorldPosition();local sc=c:GetScale().x
    if sc and sc>0 then for i,d in ipairs(dots) do local q=grid[i];if q then local sx,sy=TheSim:GetScreenPos(q.x,0,q.z);if sx and sy then d:SetPosition((sx-wp.x)/sc,(sy-wp.y)/sc);if occupied(q) then d:SetTint(.35,.8,1,.8) elseif can(q) then d:SetTint(.3,1,.3,.85) else d:SetTint(1,.25,.2,.8) end;d:Show() else d:Hide() end else d:Hide() end end end
+   if active and not Q.tilling then active=false;title:SetString('Paused') end
    if not active or GetTime()<nexttry then return end
    local pc=idle();if not pc then return end
    local q=grid[index]
-   if not q then active=false;title:SetString('Done');return end
+   if not q then active=false;Q.tilling=false;title:SetString('Done');return end
    if occupied(q) or not can(q) or attempt>=2 then index=index+1;attempt=0;title:SetString('Till '..(index-1)..'/'..#grid);return end
-   if pointaction(pc,q.x,q.z,ACTIONS.TILL) then attempt=attempt+1;nexttry=GetTime()+1.3 else active=false;title:SetString('Move closer') end
+   if pointaction(pc,q.x,q.z,ACTIONS.TILL) then attempt=attempt+1;nexttry=GetTime()+1.3 else active=false;Q.tilling=false;title:SetString('Move closer') end
   end)
  elseif k=='farm' then
-  local w=panel(108,340);local t=text(w,'OFF',0,-43,20);local mode=0;local modes={'OFF','TEND','HARVEST','PLANT','WATER'}
+  local w=panel(225,120);local t=text(w,'OFF',0,-43,20);local mode=0;local modes={'OFF','TEND','HARVEST','PLANT','WATER'}
   local done,last,lasttime={},nil,0
   local b,set=button(w,'wateringcan',0,0,function() end)
-  b:SetOnClick(function() if editing() then return end;mode=(mode+1)%#modes;done={};last=nil;t:SetString(modes[mode+1]);set(({'wateringcan','seeds','carrot','seeds','wateringcan'})[mode+1]) end)
+  b:SetOnClick(function() if editing() then return end;mode=(mode+1)%#modes;Q.farmmode=mode;if mode>0 then Q.tilling=false end;done={};last=nil;t:SetString(modes[mode+1]);set(({'wateringcan','seeds','carrot','seeds','wateringcan'})[mode+1]) end)
   tick(.4,function()
    local x,y,z=p.Transform:GetWorldPosition()
    local near=TheSim:FindEntities(x,y,z,6,nil,{'INLIMBO','NOCLICK','burning'},{'soil','farm_plant'})
+   if mode>0 and Q.farmmode==0 then mode=0;t:SetString('OFF');set('wateringcan') end
    show(w,#near>0 or mode>0)
    if mode==0 then return end
    local pc,inv=idle(mode==3);if not pc then return end
@@ -216,7 +222,7 @@ return function(k,on)
    else actionbutton(pc,best) end
   end)
  elseif k=='crop' then
-  local w=panel(285,225);w:SetClickable(false)
+  local w=panel(425,115);w:SetClickable(false)
   local set=art(w,'garlic_seeds',-90,0,39,true);local t=text(w,'Crop plan',35,10,20);local u=text(w,'',35,-15,18)
   local defs=require('prefabs/farm_plant_defs').PLANT_DEFS
   local season
@@ -235,7 +241,7 @@ return function(k,on)
    end
   end)
  elseif k=='smartpot' then
-  local w=panel(275,345);w:SetClickable(false);local set=art(w,'cookpot',-104,0,44,true)
+  local w=panel(-290,360,ANCHOR_RIGHT);w:SetClickable(false);local set=art(w,'cookpot',-104,0,44,true)
   local t=text(w,'Possible dishes',30,20,20);local u=text(w,'',30,-10,18)
   local job,sig,found
   tick(.25,function()
@@ -252,8 +258,8 @@ return function(k,on)
      local function rec(start)
       if #fill==4-#list then
        local all={};for _,n in ipairs(list) do all[#all+1]=n end;for _,n in ipairs(fill) do all[#all+1]=n end
-       for _,n in ipairs(results(pot.prefab,all)) do if n~='wetgoop' and not found[n] then found[n]=table.concat(fill,' + ');foundn=foundn+1 end end
-       tested=tested+1;if tested%18==0 then coroutine.yield() end
+       for _,n in ipairs(results(pot.prefab,all)) do if n~='wetgoop' and not found[n] then local short={};for _,v in ipairs(fill) do short[#short+1]=name(v) end;found[n]=table.concat(short,' + ');foundn=foundn+1 end end
+       tested=tested+1;if tested%48==0 then coroutine.yield() end
        return
       end
       for i=start,math.min(#keys,24) do
@@ -273,10 +279,10 @@ return function(k,on)
   end)
  elseif k=='memory' then
   Q.memory=Q.memory or {};Q.memoryenabled=true
-  local w=panel(108,435);local active=false
+  local w=panel(-355,225,ANCHOR_RIGHT);local active=false
   local t=text(w,'Warly memory',85,12,20);local u=text(w,'Tap to view',85,-13,18);local idx=1
   local b,set=button(w,'meatballs',-18,0,function() active=not active;idx=1 end)
-  local nextb=button(w,'seeds',-18,-58,function() idx=idx+1;active=true end)
+  local nextb=button(w,'seeds',-18,-58,function() idx=idx+1;active=true end);nextb:Hide()
   local function base(n) local s=require('spicedfoods');return s[n] and s[n].basename or n end
   local function watch(item)
    if not Q.memoryenabled or p.prefab~='warly' or not item or not item:IsValid() then return end
@@ -312,6 +318,7 @@ return function(k,on)
    end
    local list={};for n,v in pairs(Q.memory) do if v.untiltime>GetTime() then list[#list+1]=n else Q.memory[n]=nil end end
    table.sort(list)
+   if active then nextb:Show() else nextb:Hide() end
    if not active then t:SetString('Memory: '..#list);u:SetString('Tap to view')
    elseif #list>0 then idx=(idx-1)%#list+1;local n=list[idx];set(n);t:SetString(name(n)..' '..math.floor(memorymult(n)*100)..'%');u:SetString(fmt(Q.memory[n].untiltime-GetTime())..'  '..idx..'/'..#list)
    else t:SetString('Memory empty');u:SetString('Local diary') end
@@ -320,8 +327,8 @@ return function(k,on)
    show(w,true)
   end)
  elseif k=='book' then
-  local w=panel(320,435);local opened=false;local idx=1
-  local t=text(w,'Warly recipes',65,15,20);local u=text(w,'Tap cookbook',65,-13,18);local stats=text(w,'',65,-39,18)
+  local w=panel(-355,125,ANCHOR_RIGHT);local opened=false;local idx=1
+  local t=text(w,'Warly recipes',65,15,20);local u=text(w,'Tap cookbook',65,-13,18);local stats=text(w,'',65,-61,18)
   local recipes={
    {'potatosouffle','potato','potato','bird_egg','carrot'},
    {'moqueca','fish','onion','tomato','carrot'},
@@ -340,20 +347,22 @@ return function(k,on)
    {'spice_salt','saltrock','saltrock','saltrock'},
   }
   local b,set=button(w,'cookbook',-76,0,function() opened=not opened;idx=1 end)
-  local nextb=button(w,'portablecookpot_item',-76,-58,function() opened=true;idx=idx%#recipes+1 end)
+  local nextb=button(w,'portablecookpot_item',-76,-58,function() opened=true;idx=idx%#recipes+1 end);nextb:Hide()
   tick(.5,function()
    if p.prefab~='warly' then show(w,false);return end
+   if opened then nextb:Show() else nextb:Hide() end
    if not opened then t:SetString('Warly recipes');u:SetString('Tap cookbook');stats:SetString('');set('cookbook');show(w,true);return end
    local r=recipes[idx];local n=r[1];set(n);local stock=ingredients();local counts={};eachitem(function(i) counts[i.prefab]=(counts[i.prefab] or 0)+stack(i) end)
    local need,all={},{};for j=2,#r do local v=r[j];need[v]=(need[v] or 0)+1;all[#all+1]=v end
    local names,ready={},true;for v,num in pairs(need) do names[#names+1]=name(v)..' x'..num;if (counts[v] or 0)<num then ready=false end end;table.sort(names)
+   local details=table.concat(names,' + ');if #names>2 then details=table.concat(names,' + ',1,2)..'\n'..table.concat(names,' + ',3) end
    local verified=#all==4 and results('portablecookpot',all) or {}
-   local ok=false;for _,v in ipairs(verified) do if v==n then ok=true end end
+   local ok=false;for _,v in ipairs(verified) do if v==n and #verified==1 then ok=true end end
    if #all==4 and not ok then
     -- Try equivalent local recipe combinations if a build has different ingredient aliases.
-    t:SetString(name(n)..' ?');u:SetString(table.concat(names,' + '));stats:SetString('Check recipe in your build')
+    t:SetString(name(n)..' ?');u:SetString(details);stats:SetString('Check recipe in your build')
    else
-    t:SetString(name(n)..' '..idx..'/'..#recipes);u:SetString(table.concat(names,' + '));stats:SetString(ready and 'Ingredients ready' or 'Missing ingredients')
+    t:SetString(name(n)..' '..idx..'/'..#recipes);u:SetString(details);stats:SetString(ready and 'Ingredients ready' or 'Missing ingredients')
     local rr=(getcook().recipes.portablecookpot or {})[n]
     if rr and type(rr.hunger)=='number' then stats:SetString((ready and 'Ready' or 'Missing')..string.format(' | HP %g Food %g San %g',rr.health or 0,rr.hunger,rr.sanity or 0)) end
    end
