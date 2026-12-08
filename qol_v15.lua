@@ -139,7 +139,7 @@ local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring
  end
  local function server(key,period,prefix,scan)
   local code='if p.'..key..' then p.'..key..':Cancel();p.'..key..'=nil end;'
-  if scan then code=code..'local function scan() '..scan..' end;local last; p.'..key..'=p:DoPeriodicTask('..period..',function() local ok,m=pcall(scan);if not ok then m="error:"..tostring(m);p.'..key..':Cancel();p.'..key..'=nil end;if m~=last or '..tostring(prefix:sub(1,4)=='M5X:')..' then last=m;TheNet:SystemMessage('..string.format('%q',prefix)..'..m) end end,0)' end
+  if scan then code=code..'local function scan() '..scan..' end;local last,lastsent; p.'..key..'=p:DoPeriodicTask('..period..',function() local ok,m=pcall(scan);if not ok then m="error:"..tostring(m);p.'..key..':Cancel();p.'..key..'=nil end;if m~=last or ('..tostring(prefix:sub(1,4)=='M5X:' and prefix~='M5X:food:')..' and m~="none" and m~="" and (not lastsent or GetTime()-lastsent>=5)) then last=m;lastsent=GetTime();TheNet:SystemMessage('..string.format('%q',prefix)..'..m) end end,0)' end
   remote(code)
  end
  local function watchdog(w)
@@ -367,25 +367,32 @@ table.sort(out);return table.concat(out)
   local icons={fire='lantern',ride='saddle_basic',buff='spice_garlic'}
   local title={fire='Burn time',ride='Ride timer',buff='Buff timers'}
   local seticon=icon(w,icons[k],-112,0,45,true)
-  local heading=text(w,23,title[k]);heading:SetPosition(20,19,0);heading:SetColour(.94,.8,.55,1)
-  local label=text(w,21,'--');label:SetPosition(20,-14,0);label:SetColour(.98,.91,.77,1)
+  local heading=text(w,23,title[k]);heading:SetPosition(20,36,0);heading:SetColour(.94,.8,.55,1)
+  local label=text(w,20,'--');label:SetPosition(20,-11,0);label:SetColour(.98,.91,.77,1)
   local function timefmt(n)
    if not n or n<0 then return '--:--' end
    n=math.ceil(n);return string.format('%d:%02d',math.floor(n/60),n%60)
   end
-  local present=false;local last=GetTime()
-  local function pretty(n) local names=STRINGS.NAMES;return names[n:upper()] or n:gsub('^buff_',''):gsub('_',' ') end
+  local present=false;local last=GetTime();local received=false
+  local function pretty(n)
+   local names=STRINGS.NAMES;local v=names[n:upper()] or n:gsub('^buff_',''):gsub('_',' ')
+   -- Limit the number of characters without cutting multibyte names.
+   local cut=0;local count=0
+   for i in v:gmatch('()[%z\1-\127\194-\244]') do count=count+1;if count==15 then cut=i-1;break end end
+   return cut>0 and (v:sub(1,cut)..'…') or v
+  end
   Q.handlers[k]=function(m)
-   last=GetTime()
+   received=true;last=GetTime()
    if m:sub(1,6)=='error:' then note(m);present=false
    elseif m=='none' or m=='' then present=false
    else
-    local lines={};local first
+    local lines={};local first;local count=0
     for name,n,state in m:gmatch('([^|;]+)|([%-%d%.]+)|([^;]+);') do
-     local seconds=tonumber(n);first=first or name
+     local seconds=tonumber(n);first=first or name;count=count+1
      if #lines<3 then lines[#lines+1]=(k=='ride' and '' or pretty(name)..' ')..(state=='paused' and '~' or '')..timefmt(seconds) end
     end
     present=#lines>0
+    if count>3 then lines[3]=lines[3]..' +'..(count-3) end
     if present then label:SetString(table.concat(lines,'\n'));if k=='fire' then seticon(first) end end
    end
    if not present then label:SetString('--');seticon(icons[k]) end
@@ -432,7 +439,7 @@ end
 table.sort(out);return #out>0 and table.concat(out) or 'none'
 ]=] end
   server(task,1,'M5X:'..k..':',scan)
-  p:DoTaskInTime(6,function() if Q[k]==w and GetTime()-last>5 then note(k..': no server data (host/admin required)') end end)
+  p:DoTaskInTime(6,function() if Q[k]==w and not received then note(k..': no server data (host/admin required)') end end)
  else error('Unknown feature '..tostring(k)) end
  note(k..' enabled')
 end
