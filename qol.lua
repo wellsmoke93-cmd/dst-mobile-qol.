@@ -1,4 +1,4 @@
--- DST Mobile QoL 4: bootstrap v1.2 (native HUD + Button Placer)
+-- DST Mobile QoL 4: bootstrap v1.3 (double-size icons and spaced HUDs)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 local s=[====[
 return function(k,on)
@@ -122,13 +122,13 @@ local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring
   if p._mwbh then kill(p._mwbh);p._mwbh=nil end
   if p._bt then cancel(p,'_bt');if p._bw then kill(p._bw);p._bw=nil end end
   if not on then server('_bs',3,'M4F:');note('Beefalo HUD off');return end
-  hook();local w=panel('BeefaloHUD',ANCHOR_TOP,-130);Q.beef=w
+  hook();local w=panel('BeefaloHUD',ANCHOR_TOP,-125);Q.beef=w
   local vals={};local names={'Tame','Obey','Food'};local icons={'beef_bell','saddle_basic','cutgrass'}
   for i=1,3 do
-   local x=(i-2)*88
-   icon(w,icons[i],x,13,44,true)
-   local caption=text(w,19,names[i]);caption:SetPosition(x,47,0);caption:SetColour(.94,.8,.55,1)
-   vals[i]=text(w,26,'--');vals[i]:SetPosition(x,-23,0)
+   local x=(i-2)*142
+   icon(w,icons[i],x,0,88,true)
+   local caption=text(w,24,names[i]);caption:SetPosition(x,69,0);caption:SetColour(.94,.8,.55,1)
+   vals[i]=text(w,32,'--');vals[i]:SetPosition(x,-72,0)
   end
   w.hasdata=false
   function w:recv(m)
@@ -150,10 +150,10 @@ local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring
  elseif k=='cook' then
   cancel(Q,'cooktask');kill(Q.cook);Q.cook=nil;p._mq4cook=nil
   if not on then note('Craft Pot off');return end
-  local cooking=require('cooking');local w=panel('CraftPot',ANCHOR_TOP,-255);Q.cook=w
-  local dish=icon(w,'cookpot',-102,0,58,true)
-  local label=text(w,28,'Craft Pot');label:SetPosition(28,16,0);label:SetColour(.94,.8,.55,1)
-  local sub=text(w,21,'0 / 4');sub:SetPosition(28,-16,0);sub:SetColour(.95,.90,.79,1)
+  local cooking=require('cooking');local w=panel('CraftPot',ANCHOR_TOP,-315);Q.cook=w
+  local dish=icon(w,'cookpot',0,0,116,true)
+  local label=text(w,32,'Craft Pot');label:SetPosition(0,-85,0);label:SetColour(.94,.8,.55,1)
+  local sub=text(w,25,'0 / 4');sub:SetPosition(0,-121,0);sub:SetColour(.95,.90,.79,1)
   register(w,'_mq4cook')
   local alias={cookedsmallmeat='smallmeat_cooked',cookedmonstermeat='monstermeat_cooked',cookedmeat='meat_cooked'}
   local last
