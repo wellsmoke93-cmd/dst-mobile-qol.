@@ -258,6 +258,8 @@ return function(k,on)
    local i=selected()
    if isseed(i) then seedname=i.prefab end
    if not seedname then return nil end
+   local inv=inventory();local active=inv and inv:GetActiveItem()
+   if isseed(active) and active.prefab==seedname then return active end
    local found;eachitem(function(v) if v.prefab==seedname and not found then found=v end end)
    return found
   end
@@ -299,6 +301,7 @@ return function(k,on)
    if mode>0 and Q.farmmode==0 then mode=0;reset();t:SetString('OFF');set('wateringcan') end
    show(w,#near>0 or #tiles>0 or mode>0)
    if mode==0 then return end
+   if mode==3 and playing() then local i=selected();if isseed(i) then seedname=i.prefab end end
    local now=GetTime()
    if pending then
     if confirmed(pending) then
