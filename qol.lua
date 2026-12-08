@@ -1,17 +1,44 @@
--- DST Mobile QoL 4: bootstrap v1.3 (double-size icons and spaced HUDs)
+-- DST Mobile QoL 4: bootstrap v1.4 (native HUD sizing and direct mover registration)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 local s=[====[
 return function(k,on)
  if k=="menu" then
   rawset(_G,"MW_CSS_OPENING",false)
-  rawset(_G,"MW_L",function(u) if not u then return TheSim:GetPersistentString("mq4_pack",function(ok,t) if ok and t then assert(loadstring(t))()("menu") end end) end;TheSim:QueryServer(u,function(a,b) if a and b then local f,e=loadstring(a);if f then local ok,err=pcall(f);if not ok then Networking_SystemMessage(tostring(err)) end else Networking_SystemMessage(tostring(e)) end else Networking_SystemMessage("Download failed") end end,"GET") end)
+  local function patchMover(body)
+   local function swap(a,b)
+    local result,n=body:gsub(a,function() return b end,1)
+    if n~=1 then return false end
+    body=result;return true
+   end
+   if not swap("local PRETTY = {",'local PRETTY = {\n["_mq4beef2"]="QoL: Beefalo HUD",["_mq4cook2"]="QoL: Craft Pot",') then return nil end
+   if not swap("local ALLOW_PREFIX = {","local ALLOW_PREFIX = {\n_mq4beef2=true,_mq4cook2=true,") then return nil end
+   if not swap("if not P then return out end",[==[
+if not P then return out end
+    -- Direct registration, bypass the original button-like filter.
+    add("_mq4beef2", P._mq4beef2, true)
+    add("_mq4cook2", P._mq4cook2, true)
+]==]) then return nil end
+   if not swap("self.targets = collect%({ includeChat = false }%)",[==[
+local qp=rawget(_G,"ThePlayer")
+    if qp then for _,key in ipairs({"_mq4beef2","_mq4cook2"}) do local w=qp[key];if w and w.inst and w.inst:IsValid() then w:Show() end end end
+    self.targets = collect({ includeChat = false })
+]==]) then return nil end
+   if not swap("local tt = tintTargetOf%(w%)%s+if tt then%s+h%.tintTarget = tt",[==[
+local tt = (label~="_mq4beef2" and label~="_mq4cook2") and tintTargetOf(w) or nil
+    if tt then
+        h.tintTarget = tt]==]) then return nil end
+   if not swap("if BP%._base%.OnDestroy then BP%._base%.OnDestroy%(self%) end",[==[
+local qp=rawget(_G,"ThePlayer")
+    if qp then for _,key in ipairs({"_mq4beef2","_mq4cook2"}) do local w=qp[key];if w and w.inst and w.inst:IsValid() and not w._mq4present then w:Hide() end end end
+    if BP._base.OnDestroy then BP._base.OnDestroy(self) end]==]) then return nil end
+   return body
+  end
+  rawset(_G,"MQ4_PATCH_MOVER",patchMover)
+  rawset(_G,"MW_L",function(u) if not u then return TheSim:GetPersistentString("mq4_pack",function(ok,t) if ok and t then assert(loadstring(t))()("menu") end end) end;TheSim:QueryServer(u,function(a,b) if a and b then if u:find("btnplacer.lua",1,true) then local v=patchMover(a);if v then a=v else Networking_SystemMessage("QoL: Button Placer format changed") end end;local f,e=loadstring(a);if f then local ok,err=pcall(f);if not ok then Networking_SystemMessage(tostring(err)) end else Networking_SystemMessage(tostring(e)) end else Networking_SystemMessage("Download failed") end end,"GET") end)
   rawset(_G,"MW_TB","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/main/");local N=Networking_SystemMessage;local R={};local function c(k,v)return string.format([=[TheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()(%q,%s) end);if not a then Networking_SystemMessage(tostring(e)) end end)]=],k,tostring(v)) end;for i,k in ipairs({"boss","cook","light","beef"}) do R[i]={number="M4-"..i,label=({"BOSS HP (host)","CRAFT POT","AUTO LIGHT","BEEFALO HUD (host)"})[i],parts={{mode="local",text=c(k,true).." --M"},{mode="local",label="Remove now",text=c(k,false)}}} end;rawset(_G,"MQ4_ROWS",R);TheSim:QueryServer(rawget(_G,"MW_TB").."commandscreen.lua",function(a,b) if not a or not b then N("Download failed");return end;local r,n=a:gsub("local function build%(list%)","local function build(list) local rows=rawget(_G,'MQ4_ROWS'); for i=#rows,1,-1 do table.insert(list,1,rows[i]) end",1);if n~=1 then N("Manager changed");return end;
 local mover=[==[
-local v,n1=body:gsub("local PRETTY = {",function(m) return m..'\n["_mq4beef"]="QoL: Beefalo HUD",["_mq4cook"]="QoL: Craft Pot",' end,1)
-local v2,n2=v:gsub("local ALLOW_PREFIX = {",function(m) return m.."\n_mq4beef=true,_mq4cook=true," end,1)
-if n1==1 and n2==1 then
- body=v2:gsub("local tt = tintTargetOf%(w%)%s+if tt then%s+h%.tintTarget = tt","local tt = (label~='_mq4beef' and label~='_mq4cook') and tintTargetOf(w) or nil\n    if tt then\n        h.tintTarget = tt",1)
-else self:Msg("QoL: Button Placer format changed; opening original") end
+local patch=rawget(_G,"MQ4_PATCH_MOVER")
+if patch then local v=patch(body);if v then body=v else self:Msg("QoL: Button Placer format changed; opening original") end end
 ]==]
 local patched,mn=r:gsub("local chunk, err = loader%(body%)",function() return mover.."\nlocal chunk, err = loader(body)" end,1)
 if mn==1 then r=patched else N("QoL: mover hook unavailable") end
@@ -28,6 +55,16 @@ local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring
  local function text(w,size,s,font) local t=w:AddChild(require('widgets/text')(font or NUMBERFONT,size,s));t:SetClickable(false);return t end
  local function panel(name,anchor,y)
   local w=p.HUD:AddChild(require('widgets/widget')(name));w:SetHAnchor(ANCHOR_MIDDLE);w:SetVAnchor(anchor);w:SetPosition(0,y,0);w:SetClickable(false);w:Hide();return w
+ end
+ -- Anchor belongs to a stationary parent; the actual panel has ordinary local
+ -- position and scale, exactly as the mover expects.
+ local function movablePanel(key,name,y)
+  local root=p.HUD:AddChild(require('widgets/widget')(name..'Anchor'))
+  root:SetHAnchor(ANCHOR_MIDDLE);root:SetVAnchor(ANCHOR_TOP);root:SetPosition(0,0,0);root:SetClickable(false)
+  local w=root:AddChild(require('widgets/widget')(name))
+  w:SetPosition(0,y,0);w:SetClickable(false);w:Hide()
+  Q[key..'root']=root
+  return w
  end
  local function icon(w,prefab,x,y,size,slot)
   local I=require('widgets/image')
@@ -46,6 +83,7 @@ local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring
  end
  local function editing() return rawget(_G,'MW_BP_SCREEN')~=nil end
  local function visible(w,hasdata)
+  w._mq4present=not not hasdata
   if hasdata or editing() then w:Show() else w:Hide() end
  end
  local function register(w,key)
@@ -118,11 +156,11 @@ local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring
  elseif k=='beef' then
   cancel(Q,'beefvis')
   if Q.beef then kill(Q.beef);Q.beef=nil end
-  p._mq4beef=nil
+  kill(Q.beefroot);Q.beefroot=nil;p._mq4beef=nil;p._mq4beef2=nil
   if p._mwbh then kill(p._mwbh);p._mwbh=nil end
   if p._bt then cancel(p,'_bt');if p._bw then kill(p._bw);p._bw=nil end end
   if not on then server('_bs',3,'M4F:');note('Beefalo HUD off');return end
-  hook();local w=panel('BeefaloHUD',ANCHOR_TOP,-125);Q.beef=w
+  hook();local w=movablePanel('beef','BeefaloHUD',-125);Q.beef=w
   local vals={};local names={'Tame','Obey','Food'};local icons={'beef_bell','saddle_basic','cutgrass'}
   for i=1,3 do
    local x=(i-2)*142
@@ -144,17 +182,17 @@ local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring
    if m:sub(1,6)=='error:' then note(m) end
    visible(self,self.hasdata)
   end
-  register(w,'_mq4beef');visible(w,false)
+  register(w,'_mq4beef2');visible(w,false)
   tick('beefvis',.5,function() visible(w,w.hasdata) end)
   server('_bs',3,'M4F:',[=[local x,y,z=p.Transform:GetWorldPosition();local b,k;for _,e in ipairs(TheSim:FindEntities(x,y,z,30,{'beefalo'},{'INLIMBO'})) do local c=e.components;if e.prefab=='beefalo' and c.domesticatable and c.hunger and (not c.health or not c.health:IsDead()) then local q=p:GetDistanceSqToInst(e);if e.GetBeefBellOwner and e:GetBeefBellOwner()==p then q=q-1000 end;if p.components.rider and p.components.rider:GetMount()==e then q=q-2000 end;if not k or q<k then b,k=e,q end end end;if not b then return 'none' end;local d=b.components.domesticatable;return string.format('Tame %.2f%% | Obey %.0f%%\nFood %.0f%%',d:GetDomestication()*100,d:GetObedience()*100,b.components.hunger:GetPercent()*100)]=]);watchdog(w)
  elseif k=='cook' then
-  cancel(Q,'cooktask');kill(Q.cook);Q.cook=nil;p._mq4cook=nil
+  cancel(Q,'cooktask');kill(Q.cook);Q.cook=nil;kill(Q.cookroot);Q.cookroot=nil;p._mq4cook=nil;p._mq4cook2=nil
   if not on then note('Craft Pot off');return end
-  local cooking=require('cooking');local w=panel('CraftPot',ANCHOR_TOP,-315);Q.cook=w
-  local dish=icon(w,'cookpot',0,0,116,true)
-  local label=text(w,32,'Craft Pot');label:SetPosition(0,-85,0);label:SetColour(.94,.8,.55,1)
-  local sub=text(w,25,'0 / 4');sub:SetPosition(0,-121,0);sub:SetColour(.95,.90,.79,1)
-  register(w,'_mq4cook')
+  local cooking=require('cooking');local w=movablePanel('cook','CraftPot',-305);Q.cook=w
+  local dish=icon(w,'cookpot',-165,0,116,true)
+  local label=text(w,32,'Craft Pot');label:SetPosition(68,18,0);label:SetColour(.94,.8,.55,1)
+  local sub=text(w,25,'0 / 4');sub:SetPosition(68,-20,0);sub:SetColour(.95,.90,.79,1)
+  register(w,'_mq4cook2')
   local alias={cookedsmallmeat='smallmeat_cooked',cookedmonstermeat='monstermeat_cooked',cookedmeat='meat_cooked'}
   local last
   tick('cooktask',.35,function()
@@ -164,7 +202,7 @@ local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring
     if last then dish('cookpot');label:SetString('Craft Pot');sub:SetString('0 / 4') end
     last=nil;visible(w,false);return
    end
-   w:Show()
+   visible(w,true)
    local names,tags,items={},{},{};local c=pot.replica.container
    for i=1,4 do local b=c:GetItemInSlot(i);if b then local n=alias[b.prefab] or b.prefab;items[#items+1]=n;names[n]=(names[n] or 0)+1;local d=cooking.ingredients[n];if d then for key,v in pairs(d.tags) do tags[key]=(tags[key] or 0)+v end end end end
    local sig=tostring(pot.GUID)..':'..pot.prefab..':'..table.concat(items,',');if last==sig then return end;last=sig
@@ -182,7 +220,7 @@ local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring
    else
     dish(out[1].n);label:SetString(name(out[1].n));sub:SetString('Possible result (+'..(#out-1)..')')
    end
-   w:Show()
+   visible(w,true)
   end)
  elseif k=='light' then
   cancel(Q,'lighttask');if not on then note('Auto Light off');return end
