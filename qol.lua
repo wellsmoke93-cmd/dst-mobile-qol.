@@ -1,10 +1,11 @@
--- DST Mobile QoL 4: bootstrap
+-- DST Mobile QoL 4: bootstrap v1.1 (strict globals)
+if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 local s=[====[
 return function(k,on)
  if k=="menu" then
-  _G.MW_CSS_OPENING=false
-  _G.MW_L=function(u) if not u then return TheSim:GetPersistentString("mq4_pack",function(ok,t) if ok and t then assert(loadstring(t))()("menu") end end) end;TheSim:QueryServer(u,function(a,b) if a and b then local f,e=loadstring(a);if f then local ok,err=pcall(f);if not ok then Networking_SystemMessage(tostring(err)) end else Networking_SystemMessage(tostring(e)) end else Networking_SystemMessage("Download failed") end end,"GET") end
-  _G.MW_TB="https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/main/";local N=Networking_SystemMessage;local R={};local function c(k,v)return string.format([=[TheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()(%q,%s) end);if not a then Networking_SystemMessage(tostring(e)) end end)]=],k,tostring(v)) end;for i,k in ipairs({"boss","cook","light","beef"}) do R[i]={number="M4-"..i,label=({"BOSS HP (host)","CRAFT POT","AUTO LIGHT","BEEFALO HUD (host)"})[i],parts={{mode="local",text=c(k,true).." --M"},{mode="local",label="Remove now",text=c(k,false)}}} end;_G.MQ4_ROWS=R;TheSim:QueryServer(MW_TB.."commandscreen.lua",function(a,b) if not a or not b then N("Download failed");return end;local r,n=a:gsub("local function build%(list%)","local function build(list) for i=#MQ4_ROWS,1,-1 do table.insert(list,1,MQ4_ROWS[i]) end",1);if n~=1 then N("Manager changed");return end;local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring(e)) end end,"GET")
+  rawset(_G,"MW_CSS_OPENING",false)
+  rawset(_G,"MW_L",function(u) if not u then return TheSim:GetPersistentString("mq4_pack",function(ok,t) if ok and t then assert(loadstring(t))()("menu") end end) end;TheSim:QueryServer(u,function(a,b) if a and b then local f,e=loadstring(a);if f then local ok,err=pcall(f);if not ok then Networking_SystemMessage(tostring(err)) end else Networking_SystemMessage(tostring(e)) end else Networking_SystemMessage("Download failed") end end,"GET") end)
+  rawset(_G,"MW_TB","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/main/");local N=Networking_SystemMessage;local R={};local function c(k,v)return string.format([=[TheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()(%q,%s) end);if not a then Networking_SystemMessage(tostring(e)) end end)]=],k,tostring(v)) end;for i,k in ipairs({"boss","cook","light","beef"}) do R[i]={number="M4-"..i,label=({"BOSS HP (host)","CRAFT POT","AUTO LIGHT","BEEFALO HUD (host)"})[i],parts={{mode="local",text=c(k,true).." --M"},{mode="local",label="Remove now",text=c(k,false)}}} end;rawset(_G,"MQ4_ROWS",R);TheSim:QueryServer(rawget(_G,"MW_TB").."commandscreen.lua",function(a,b) if not a or not b then N("Download failed");return end;local r,n=a:gsub("local function build%(list%)","local function build(list) local rows=rawget(_G,'MQ4_ROWS'); for i=#rows,1,-1 do table.insert(list,1,rows[i]) end",1);if n~=1 then N("Manager changed");return end;local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring(e)) end end,"GET")
   return
  end
  local p=assert(ThePlayer,'Enter your world first')
@@ -115,6 +116,6 @@ end
 local f,e=loadstring(s)
 if not f then Networking_SystemMessage(tostring(e));return end
 TheSim:SetPersistentString("mq4_pack",s,false,function()
- local ok,err=pcall(function() _G.MW_CSS_OPENING=false;f()("menu") end)
+ local ok,err=pcall(function() rawset(_G,"MW_CSS_OPENING",false);f()("menu") end)
  if not ok then Networking_SystemMessage(tostring(err)) end
 end)
