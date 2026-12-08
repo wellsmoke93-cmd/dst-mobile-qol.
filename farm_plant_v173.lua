@@ -95,7 +95,7 @@ return function(k,on)
  local defs=require('prefabs/farm_plant_defs').PLANT_DEFS
  local function cropof(e)
   local n=e and e.prefab and e.prefab:match('^farm_plant_(.+)$')
-  return n and defs[n] and n or nil
+  return n and n~='randomseed' and defs[n] and n or nil
  end
  local function stock()
   local s={};eachitem(function(i)
@@ -124,6 +124,7 @@ return function(k,on)
    local cx,cy,cz=map:GetTileCenterPoint(ix,iz)
    if not cx or not cz or map:GetTileAtPoint(cx,0,cz)~=WORLD_TILES.FARMING_SOIL then return end
    local tile={id=ix..','..iz,cx=cx,cz=cz,holes={},existing={},counts={},size=0}
+   for _,weed in ipairs(TheSim:FindEntities(cx,0,cz,3.1,{'farm_plant_killjoy'},{'INLIMBO'})) do local wx,wy,wz=weed.Transform:GetWorldPosition();local ax,az=map:GetTileCoordsAtPoint(wx,wy,wz);if ax==ix and az==iz then return end end
    for _,e in ipairs(TheSim:FindEntities(cx,0,cz,3.1,nil,{'INLIMBO'},{'soil','farm_plant'})) do
     if e:IsValid() then
      local ex,ey,ez=e.Transform:GetWorldPosition();local ax,az=map:GetTileCoordsAtPoint(ex,ey,ez)
@@ -265,7 +266,7 @@ return function(k,on)
    end
   end
   if best then return best end
-  return nil,not foundtiles and 'Prepare adjacent plots' or balanced and 'Family spacing not possible' or 'No balanced seasonal combo'
+  return nil,not foundtiles and 'Prepare clean plots' or balanced and 'Family spacing not possible' or 'No balanced seasonal combo'
  end
 
  clear()
@@ -275,11 +276,11 @@ return function(k,on)
   local w=panel(225,120);local t=text(w,'OFF',0,-43,20)
   local mode=0;local modes={'OFF','TEND','HARVEST','PLANT','SMART PLANT','WATER'}
   local choice=1;local choices={{4,1,'SMART 1'},{4,2,'SMART 2'},{4,4,'SMART 4'},{3,1,'PLANT'},{1,1,'TEND'},{2,1,'HARVEST'},{5,1,'WATER'}};local scope=1;Q.smartscope=1
-  local pending,seedname,plan;local attempts,watered={},{}
+  local pending,seedname,plan,manualtile;local attempts,watered={},{}
   local b,set=button(w,'garlic_seeds',0,0,function() end)
   local go=button(w,'farm_hoe',0,58,function() end)
   local function reset()
-   pending=nil;attempts={};watered={};seedname=nil;plan=nil;Q.smartplan=nil
+   pending=nil;attempts={};watered={};seedname=nil;plan=nil;manualtile=nil;Q.smartplan=nil
   end
   local function selectmode()
    local o=choices[choice];scope=o[2];Q.smartscope=scope
@@ -295,6 +296,7 @@ return function(k,on)
    if mode>0 then mode=0;Q.farmmode=0;reset();selectmode();return end
    local o=choices[choice];scope=o[2];Q.smartscope=scope
    reset();mode=o[1];Q.farmmode=mode;Q.tilling=false;t:SetString(o[3]..' starting')
+   if mode==3 then local x,y,z=p.Transform:GetWorldPosition();local tx,tz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);manualtile=tx..','..tz end
   end)
   selectmode()
   local function isseed(i) return i and i:IsValid() and (i.prefab=='seeds' or i.prefab:match('_seeds$')) end
@@ -393,7 +395,10 @@ return function(k,on)
      if pending.mode==4 and plan then plan.done[pending.id]=true end
      pending=nil
     elseif now<pending.deadline then return
-    else record(pending.id,now);pending=nil end
+    else
+     local id=pending.id;record(id,now);pending=nil
+     if mode==4 and attempts[id] and attempts[id].n>=3 then t:SetString('SMART blocked - restart');mode=0;Q.farmmode=0;return end
+    end
    end
    local pc,inv=idle(mode==3 or mode==4);if not pc then return end
    if mode==3 or mode==4 then
@@ -428,6 +433,7 @@ return function(k,on)
       if not plan then t:SetString(why or 'No combo');mode=0;Q.farmmode=0;return end
      end
      if plan.season~=TheWorld.state.season then t:SetString('Season changed - restart');mode=0;Q.farmmode=0;return end
+     local px,pz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);if not plan.tiles[px..','..pz] then t:SetString('Return to planned plot');return end
      -- Do not start a partial combination if the reserved seeds have disappeared.
      local remaining={};for _,job in ipairs(plan.jobs) do if not plan.done[job.id] then remaining[job.crop]=(remaining[job.crop] or 0)+1 end end
      local available=stock();for n,c in pairs(remaining) do if (available[n] or 0)<c then t:SetString('Need '..name(n)..' x'..c);return end end
@@ -436,7 +442,7 @@ return function(k,on)
       local e=job.e
       if not plan.done[job.id] and e:IsValid() and e:HasTag('soil') and allowed(job.id,now) then
        local i=getseed(job.crop..'_seeds')
-       if i then local d=p:GetDistanceSqToInst(e);if not bestd or d<bestd then seed,soil,bestd=i,e,d end end
+       if i then local d=p:GetDistanceSqToInst(e);if d<=36 and (not bestd or d<bestd) then seed,soil,bestd=i,e,d end end
       end
      end
      if not soil then
@@ -446,20 +452,20 @@ return function(k,on)
        local done=0;for _ in pairs(plan.done) do done=done+1 end
        t:SetString('SMART '..done..'/'..#plan.jobs);Q.farmmode=0;mode=0;return
       end
-      t:SetString('SMART: seeds / retry');return
+      t:SetString('SMART: move closer / retry');return
      end
     else
      seed=manualseed();if not seed then t:SetString(seedname and 'No seeds left' or 'No seeds');return end
      local bestd
      for _,e in ipairs(near) do
-      if e:IsValid() and e:HasTag('soil') and allowed(e.GUID,now) then local ex,ey,ez=e.Transform:GetWorldPosition();local ax,az=TheWorld.Map:GetTileCoordsAtPoint(ex,ey,ez);local px,pz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);if ax==px and az==pz then local d=p:GetDistanceSqToInst(e);if not bestd or d<bestd then soil,bestd=e,d end end end
+      if e:IsValid() and e:HasTag('soil') and allowed(e.GUID,now) then local ex,ey,ez=e.Transform:GetWorldPosition();local ax,az=TheWorld.Map:GetTileCoordsAtPoint(ex,ey,ez);if ax..','..az==manualtile then local d=p:GetDistanceSqToInst(e);if not bestd or d<bestd then soil,bestd=e,d end end end
      end
-     if not soil then t:SetString('PLANT: no holes');return end
+     if not soil then t:SetString('PLANT: no available holes');mode=0;Q.farmmode=0;return end
     end
     local sx,sy,sz=soil.Transform:GetWorldPosition()
     if plant(pc,seed,soil) then
      pending={mode=mode,e=soil,id=soil.GUID,x=sx,z=sz,crop=seed.prefab:match('^(.-)_seeds$') or 'seeds',deadline=now+6};t:SetString((mode==4 and 'SMART: ' or 'PLANT: ')..name(seed.prefab))
-    else record(soil.GUID,now);t:SetString('Plant action unavailable') end
+    else record(soil.GUID,now);t:SetString('Plant action unavailable');if mode==4 and attempts[soil.GUID].n>=3 then mode=0;Q.farmmode=0 end end
     return
    end
 
@@ -497,7 +503,7 @@ return function(k,on)
     end
     plan=Q.preview.plan;why=Q.preview.why
    end
-   if d and not Q.smartplan then
+   if d and not plan then
     set(sel.prefab);t:SetString(name(n)..' / '..s);u:SetString(d.good_seasons[s] and 'In season' or 'Wrong season');u:SetColour(d.good_seasons[s] and .4 or 1,d.good_seasons[s] and 1 or .35,.35,1);show(w,true)
    elseif plan then
     set('garlic_seeds');t:SetString(plan.description)
