@@ -69,7 +69,7 @@ return function(k,on)
    local i=inv and inv:GetEquippedItem(EQUIPSLOTS.HANDS)
    if not i or not keys[i.prefab] then i=inv and inv:GetEquippedItem(EQUIPSLOTS.HEAD) end
    local n=i and keys[i.prefab];local f=n and pct(i);local base=n and TUNING[n]
-   if not f or not base then show(w,false);return end
+   if f==nil or not base then show(w,false);return end
    if previous~=i.prefab then previous=i.prefab;set(previous) end
    t:SetString('~ '..fmt(f*base));if f<=.15 then t:SetColour(1,.38,.28,1) else t:SetColour(.98,.91,.77,1) end
    show(w,true)
@@ -79,7 +79,7 @@ return function(k,on)
   local old
   tick(k,.5,function()
    if TheWorld:HasTag('cave') then show(w,false);return end
-   local phase=TheWorld.state.phase;local clock=TheWorld.components.clock
+   local phase=TheWorld.state.phase;local clock=(TheWorld.net and TheWorld.net.components and TheWorld.net.components.clock) or TheWorld.components.clock
    if not clock or not clock.GetTimeUntilPhase then show(w,false);return end
    local nextphase=phase=='day' and 'dusk' or phase=='dusk' and 'night' or 'day'
    local seconds=clock:GetTimeUntilPhase(nextphase)
