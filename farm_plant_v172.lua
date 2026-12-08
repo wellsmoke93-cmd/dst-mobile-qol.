@@ -172,7 +172,7 @@ return function(k,on)
   -- are inside the same tile and the usual 4-unit family radius.
   table.sort(holes,function(a,b)
    local ax,ay,az=a.Transform:GetWorldPosition();local bx,by,bz=b.Transform:GetWorldPosition()
-   if math.abs(ax-bx)>.1 then return ax<bx end;return az<bz
+   local ac,bc=math.floor(ax*10+.5),math.floor(bx*10+.5);if ac~=bc then return ac<bc end;return az<bz
   end)
   local jobs,description={},{};local cursor=1
   for _,n in ipairs(names) do
@@ -229,11 +229,17 @@ return function(k,on)
      end
     end
    end
-   if not act or act.action~=ACTIONS.PLANTSOIL or act.target~=soil then return false end
+   if not act or act.action~=ACTIONS.PLANTSOIL or act.target~=soil then
+    if not isseed(seed) then return false end
+    act=BufferedAction(p,soil,ACTIONS.PLANTSOIL,seed)
+   end
    -- The same ordinary action packet used by the inventory scene-use handler.
    -- Send directly rather than rely on a mobile locomotor preview callback.
    if pc.ismastersim then
-    pc:DoAction(act);return true
+    local inv=p.components.inventory
+    if inv and inv.ControllerUseItemOnSceneFromInvTile then inv:ControllerUseItemOnSceneFromInvTile(seed,soil,ACTIONS.PLANTSOIL.code,ACTIONS.PLANTSOIL.mod_name)
+    else pc:DoAction(act) end
+    return true
    end
    if not RPC.ControllerUseItemOnSceneFromInvTile then return false end
    SendRPCToServer(RPC.ControllerUseItemOnSceneFromInvTile,ACTIONS.PLANTSOIL.code,seed,soil,ACTIONS.PLANTSOIL.mod_name)
@@ -261,7 +267,12 @@ return function(k,on)
   local function confirmed(q)
    if q.mode==1 then return not q.e:IsValid() or not q.e:HasTag('tendable_farmplant')
    elseif q.mode==2 then return not harvestable(q.e)
-   elseif q.mode==3 or q.mode==4 then return not q.e:IsValid() or not q.e:HasTag('soil')
+   elseif q.mode==3 or q.mode==4 then
+    if q.e:IsValid() and q.e:HasTag('soil') then return false end
+    for _,e in ipairs(TheSim:FindEntities(q.x,0,q.z,.3,{'farm_plant'},{'INLIMBO','farm_plant_killjoy'})) do
+     if e:IsValid() and (q.crop=='seeds' or e.prefab=='farm_plant_'..q.crop) then return true end
+    end
+    return false
    elseif q.mode==5 then local n=percent(q.can);return n and q.pct and n<q.pct end
   end
   local function allowed(id,now)
@@ -332,7 +343,8 @@ return function(k,on)
      if not soil then
       local left=0;for _,job in ipairs(plan.jobs) do if not plan.done[job.id] and job.e:IsValid() and job.e:HasTag('soil') then left=left+1 end end
       if left==0 then
-       t:SetString('SMART done');Q.farmmode=0;mode=0;return
+       local done=0;for _ in pairs(plan.done) do done=done+1 end
+       t:SetString('SMART '..done..'/'..#plan.jobs);Q.farmmode=0;mode=0;return
       end
       t:SetString('SMART: seeds / retry');return
      end
@@ -344,8 +356,9 @@ return function(k,on)
      end
      if not soil then t:SetString('PLANT: no holes');return end
     end
+    local sx,sy,sz=soil.Transform:GetWorldPosition()
     if plant(pc,seed,soil) then
-     pending={mode=mode,e=soil,id=soil.GUID,deadline=now+6};t:SetString((mode==4 and 'SMART: ' or 'PLANT: ')..name(seed.prefab))
+     pending={mode=mode,e=soil,id=soil.GUID,x=sx,z=sz,crop=seed.prefab:match('^(.-)_seeds$') or 'seeds',deadline=now+6};t:SetString((mode==4 and 'SMART: ' or 'PLANT: ')..name(seed.prefab))
     else record(soil.GUID,now);t:SetString('Plant action unavailable') end
     return
    end
@@ -373,7 +386,9 @@ return function(k,on)
   local set=art(w,'garlic_seeds',-90,0,39,true);local t=text(w,'Crop plan',35,10,20);local u=text(w,'',35,-15,18)
   tick(1,function()
    local s=TheWorld.state.season;local sel=selected();local n=sel and sel.prefab:match('^(.-)_seeds$');local d=n and defs[n]
-   local plan=Q.smartplan or makeplan()
+   local plan=Q.smartplan
+   if plan then local x,y,z=p.Transform:GetWorldPosition();local tx,tz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);if plan.tile~=tostring(tx)..','..tostring(tz) or plan.season~=s then plan=nil end end
+   plan=plan or makeplan()
    if d and not Q.smartplan then
     set(sel.prefab);t:SetString(name(n)..' / '..s);u:SetString(d.good_seasons[s] and 'In season' or 'Wrong season');u:SetColour(d.good_seasons[s] and .4 or 1,d.good_seasons[s] and 1 or .35,.35,1);show(w,true)
    elseif plan then
