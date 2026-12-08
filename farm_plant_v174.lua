@@ -1,4 +1,3 @@
--- Farm 1.7.4: geometric templates, nutrient-balanced plans and verified family spacing
 return function(k,on)
 local p=assert(ThePlayer,'Enter world first');local Q=p._mq7 or {};p._mq7=Q
 local W=require('widgets/widget');local I=require('widgets/image');local T=require('widgets/text');local IB=require('widgets/imagebutton')
@@ -49,7 +48,6 @@ local set=art(b,n,0,0,40,false)
 b:SetOnClick(function() if not editing() then fn() end end);return b,set
 end
 local function name(n) return STRINGS.NAMES[n:upper()] or n end
-local function fmt(t) t=math.max(0,math.ceil(t));return string.format('%d:%02d',math.floor(t/60),t%60) end
 local function inventory() return p.replica.inventory end
 local function eachitem(fn)
 local inv=inventory();if not inv then return end
@@ -111,6 +109,7 @@ return v
 end
 local function makeplan(scope)
 scope=scope or 1
+local work=0;local function pulse(n) work=work+n;if work>=6000 then work=0;coroutine.yield() end end
 local map=TheWorld.Map;local x,y,z=p.Transform:GetWorldPosition()
 local tx,tz=map:GetTileCoordsAtPoint(x,y,z);local season=TheWorld.state.season
 local family=TUNING.FARM_PLANT_SAME_FAMILY_MIN or 4
@@ -149,7 +148,7 @@ elseif scope==2 then sets={{{0,0},{1,0}},{{0,0},{-1,0}},{{0,0},{0,1}},{{0,0},{0,
 elseif scope==4 then
 for _,dx in ipairs({1,-1}) do for _,dz in ipairs({1,-1}) do sets[#sets+1]={{0,0},{dx,0},{0,dz},{dx,dz}} end end
 else return nil,'Invalid scope' end
-local best;local foundtiles=false;local balanced=false
+local best;local foundtiles=false;local balanced=false;local tries=0
 for _,offsets in ipairs(sets) do
 local tiles,good={},true;local capacity=maxplants;local existing={};local mincount={};local cx,cz=0,0
 for _,o in ipairs(offsets) do
@@ -168,9 +167,9 @@ if max<lo then good=false;break end
 if max>0 then available[#available+1]=n;seedlimit[n]={lo=lo,hi=max};vectors[n]=vec(n) end
 end
 if good then
-local counts={};local candidates={};local tested=0
+local counts={};local candidates={}
 local function enumerate(i,total,a,b,c)
-if total>capacity then return end
+pulse(1);if total>capacity then return end
 if i>#available then
 if total*#tiles<=0 or math.abs(a)>.001 or math.abs(b)>.001 or math.abs(c)>.001 then return end
 local jobs=0;local types=0;local variety=0;local demand={0,0,0}
@@ -201,7 +200,7 @@ end
 enumerate(1,0,0,0,0)
 table.sort(candidates,function(a,b)return a.score>b.score end)
 local function layout(candidate,orderkind,sortkind)
-local groups={}
+pulse(100);local groups={}
 for n,c in pairs(candidate.counts) do groups[#groups+1]={n=n,c=c} end
 table.sort(groups,function(a,b)
 if orderkind==1 and a.c~=b.c then return a.c<b.c end
@@ -212,7 +211,6 @@ end)
 local jobs,all,used={}, {},{}
 local shape='Calculated'
 local function template(q)
--- Explicit patterns on the actual 3x3 or staggered 3-4-3 soil coordinates.
 if q.size~=0 then return end
 local rows={};local hh={};for _,h in ipairs(q.holes) do hh[#hh+1]=h end
 table.sort(hh,function(a,b)
@@ -262,7 +260,6 @@ elseif sig=='3,3,3' then patterns={{'AAA','BBB.','CCC','HEX 3:3:3'}}
 end
 end
 if #patterns==0 then return end
--- The pattern is mirrored towards shared boundaries for adjacent plots.
 local kind=(sortkind-1)%8
 local patt=patterns[math.floor((sortkind-1)/8)%#patterns+1]
 local flipx=kind%2==1;local flipz=math.floor(kind/2)%2==1
@@ -287,7 +284,7 @@ end
 local function key(h,q)
 local lx,lz=h.x-q.cx,h.z-q.cz
 local dx,dz=h.x-cx,h.z-cz
-local kind=(sortkind-25)%16+1
+local kind=(sortkind-25)%12+1
 if kind==1 then return dx*dx+dz*dz,lx+lz*.01
 elseif kind==2 then return math.abs(dx),math.abs(dz)
 elseif kind==3 then return math.abs(dz),math.abs(dx)
@@ -299,17 +296,12 @@ elseif kind==8 then return -(dx*dx+dz*dz),lx+lz*.01
 elseif kind==9 then return math.abs(lx+lz),lx-lz
 elseif kind==10 then return math.abs(lx-lz),lx+lz
 elseif kind==11 then return (q.cx>cx and -lx or lx),q.cz>cz and -lz or lz
-elseif kind==12 then return (q.cz>cz and -lz or lz),q.cx>cx and -lx or lx
-elseif kind==13 then return math.abs(dx)+math.abs(dz),lx-lz
-elseif kind==14 then return math.max(math.abs(dx),math.abs(dz)),lx+lz
-elseif kind==15 then return lx+lz,lx-lz
-else return lx-lz,lx+lz end
+else return (q.cz>cz and -lz or lz),q.cx>cx and -lx or lx end
 end
 for _,q in ipairs(tiles) do
 local holes={};for _,h in ipairs(q.holes) do holes[#holes+1]=h end
 table.sort(holes,function(a,b)
 local ax,az=key(a,q);local bx,bz=key(b,q)
--- Round to a fixed grid to keep sort ordering transitive.
 ax=math.floor(ax*100+.5);bx=math.floor(bx*100+.5)
 if ax~=bx then return ax<bx end
 if az~=bz then return az<bz end
@@ -334,7 +326,6 @@ end
 end
 end
 end
--- Every plant, not just the group total, must have enough neighbours.
 for _,a in ipairs(all) do
 local d=defs[a.crop];local radius=d.family_check_dist or TUNING.FARM_PLANT_SAME_FAMILY_RADIUS or 4
 local count=0
@@ -348,10 +339,10 @@ for _,q in ipairs(tiles) do ids[q.id]=true;free=free+#q.holes end
 return {jobs=jobs,done={},season=season,description=table.concat(desc,' + '),need=0,required=need,unused=free-#jobs,tile=tx..','..tz,tiles=ids,scope=#tiles,score=candidate.score,shape=shape,demand=candidate.demand,risk=candidate.risk}
 end
 for _,candidate in ipairs(candidates) do
-if best and candidate.score<=best.score then break end
+if tries>=16000 or (best and candidate.score<=best.score) then break end
 local plan
-for sort=1,40 do
-for order=1,4 do plan=layout(candidate,order,sort);if plan then break end end
+for sort=1,36 do
+for order=1,4 do tries=tries+1;plan=layout(candidate,order,sort);if plan then break end end
 if plan then break end
 end
 if plan then best=plan;break end
@@ -360,21 +351,21 @@ end
 end
 end
 if best then return best end
-return nil,not foundtiles and 'Prepare clean plots' or balanced and 'Family spacing not possible' or 'No balanced seasonal combo'
+return nil,tries>=16000 and 'Try simpler ratios' or not foundtiles and 'Prepare clean plots' or balanced and 'No matching layout' or 'No balanced seasonal combo'
 end
 
 clear()
-if k=='farm' then Q.farmmode=0;Q.smartplan=nil end
+if k=='farm' then Q.farmmode=0;Q.smartplan=nil elseif k=='crop' then Q.preview=nil end
 if not on then say(k..' off');return end
 if k=='farm' then
 local w=panel(225,120);local t=text(w,'OFF',0,-43,20)
 local mode=0;local modes={'OFF','TEND','HARVEST','PLANT','SMART PLANT','WATER'}
 local choice=1;local choices={{4,1,'SMART 1'},{4,2,'SMART 2'},{4,4,'SMART 4'},{3,1,'PLANT'},{1,1,'TEND'},{2,1,'HARVEST'},{5,1,'WATER'}};local scope=1;Q.smartscope=1
-local pending,seedname,plan,manualtile;local attempts,watered={},{}
+local pending,seedname,plan,manualtile,search;local attempts,watered={},{}
 local b,set=button(w,'garlic_seeds',0,0,function() end)
 local go=button(w,'farm_hoe',0,58,function() end)
 local function reset()
-pending=nil;attempts={};watered={};seedname=nil;plan=nil;manualtile=nil;Q.smartplan=nil
+pending=nil;attempts={};watered={};seedname=nil;plan=nil;search=nil;manualtile=nil;Q.smartplan=nil
 end
 local function selectmode()
 local o=choices[choice];scope=o[2];Q.smartscope=scope
@@ -425,8 +416,6 @@ if not act or act.action~=ACTIONS.PLANTSOIL or act.target~=soil then
 if not isseed(seed) then return false end
 act=BufferedAction(p,soil,ACTIONS.PLANTSOIL,seed)
 end
--- The same ordinary action packet used by the inventory scene-use handler.
--- Send directly rather than rely on a mobile locomotor preview callback.
 if pc.ismastersim then
 local inv=p.components.inventory
 if inv and inv.ControllerUseItemOnSceneFromInvTile then inv:ControllerUseItemOnSceneFromInvTile(seed,soil,ACTIONS.PLANTSOIL.code,ACTIONS.PLANTSOIL.mod_name)
@@ -523,12 +512,15 @@ if mode==3 or mode==4 then
 local now=GetTime();local seed,soil
 if mode==4 then
 if not plan then
-local why;plan,why=makeplan(scope);Q.smartplan=plan
+search=search or coroutine.create(function() return makeplan(scope) end)
+local ok,result,why=coroutine.resume(search)
+if not ok then error(result) end
+if coroutine.status(search)~='dead' then t:SetString('Planning...');return end
+search=nil;plan=result;Q.smartplan=plan
 if not plan then t:SetString(why or 'No combo');mode=0;Q.farmmode=0;return end
 end
 if plan.season~=TheWorld.state.season then t:SetString('Season changed - restart');mode=0;Q.farmmode=0;return end
 local px,pz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);if not plan.tiles[px..','..pz] then t:SetString('Return to planned plot');return end
--- Do not start a partial combination if the reserved seeds have disappeared.
 local remaining={};for _,job in ipairs(plan.jobs) do if not plan.done[job.id] then remaining[job.crop]=(remaining[job.crop] or 0)+1 end end
 local available=stock();for n,c in pairs(remaining) do if (available[n] or 0)<c then t:SetString('Need '..name(n)..' x'..c);return end end
 local bestd
@@ -584,18 +576,25 @@ end)
 elseif k=='crop' then
 local w=panel(425,115);w:SetClickable(false)
 local set=art(w,'garlic_seeds',-90,0,39,true);local t=text(w,'Crop plan',35,10,20);local u=text(w,'',35,-15,18)
-tick(1,function()
+tick(.35,function()
 local s=TheWorld.state.season;local sel=selected();local n=sel and sel.prefab:match('^(.-)_seeds$');local d=n and defs[n]
 local plan=Q.smartplan
+local x,y,z=p.Transform:GetWorldPosition();if TheWorld.Map:GetTileAtPoint(x,y,z)~=WORLD_TILES.FARMING_SOIL and not d then show(w,false);return end
 if plan then local x,y,z=p.Transform:GetWorldPosition();local tx,tz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);if not plan.tiles[tostring(tx)..','..tostring(tz)] or plan.season~=s then plan=nil end end
 local why
 if not plan then
 local x,y,z=p.Transform:GetWorldPosition();local tx,tz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);local key=tx..','..tz..':'..s..':'..(Q.smartscope or 1)
 local counts=stock();local ns={};for n in pairs(counts) do ns[#ns+1]=n end;table.sort(ns);for _,n in ipairs(ns) do key=key..':'..n..counts[n] end
-if not Q.preview or Q.preview.key~=key or GetTime()-Q.preview.time>5 then
-local pl,reason=makeplan(Q.smartscope or 1);Q.preview={key=key,time=GetTime(),plan=pl,why=reason}
+if not Q.preview or Q.preview.key~=key or (not Q.preview.job and GetTime()-Q.preview.time>8) then
+local scope=Q.smartscope or 1
+Q.preview={key=key,time=GetTime(),job=coroutine.create(function() return makeplan(scope) end)}
 end
-plan=Q.preview.plan;why=Q.preview.why
+local v=Q.preview
+if v.job and Q.farmmode~=4 and playing() then
+local ok,pl,reason=coroutine.resume(v.job);if not ok then v.job=nil;v.why=tostring(pl)
+elseif coroutine.status(v.job)=='dead' then v.job=nil;v.plan=pl;v.why=reason;v.time=GetTime() end
+end
+plan=v.plan;why=v.job and 'Planning...' or v.why
 end
 if d and not plan then
 set(sel.prefab);t:SetString(name(n)..' / '..s);u:SetString(d.good_seasons[s] and 'In season' or 'Wrong season');u:SetColour(d.good_seasons[s] and .4 or 1,d.good_seasons[s] and 1 or .35,.35,1);show(w,true)
