@@ -1,4 +1,4 @@
--- DST Mobile QoL 4: bootstrap v1.7 (Farming & Warly client extension)
+-- DST Mobile QoL 4: bootstrap v1.7.1 (Farm automation repair)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 local s=[====[
 return function(k,on)
@@ -259,7 +259,7 @@ elseif k=='light' then
 cancel(Q,'lighttask');if not on then note('Auto Light off');return end
 local rank={lantern=1,torch=2,lighter=3}
 tick('lighttask',.75,function()
-if not TheWorld.state.isnight or p:HasTag('playerghost') then return end
+if not TheWorld.state.isnight or p:HasTag('playerghost') or editing() or TheFrontEnd:GetActiveScreen()~=p.HUD then return end
 local inv=p.replica.inventory;if not inv or inv:GetEquippedItem(EQUIPSLOTS.HANDS) or inv:GetActiveItem() or inv:IsHeavyLifting() then return end
 local best,score
 local function scan(items) for _,i in pairs(items or {}) do local r=rank[i.prefab];if r and i:IsValid() and not i:HasTag('fueldepleted') and (not score or r<score) then best,score=i,r end end end
@@ -353,7 +353,7 @@ if not on then note('Auto Fuel off');return end
 local lamps={lantern=true};local fuels={lightbulb=1,fireflies=2}
 local last=0
 tick('fueltask',1,function()
-if p:HasTag('playerghost') or editing() then return end
+if p:HasTag('playerghost') or editing() or TheFrontEnd:GetActiveScreen()~=p.HUD then return end
 local inv=p.replica.inventory;if not inv or inv:GetActiveItem() or inv:IsHeavyLifting() then return end
 local lamp=inv:GetEquippedItem(EQUIPSLOTS.HANDS);if not lamp or not lamps[lamp.prefab] then return end
 local n
@@ -475,11 +475,11 @@ local function launch()
  end)
  
 end
-TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./8396b91c3b01ca3fbd5d117d8d29178c726b321f/client_hit_range_fix.lua",function(a,b)
+TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./42e50d0b1c35c7ee9ca5765baad66e63e928be3d/client_farm_safe_v171.lua",function(a,b)
  if a and b then
   local m,e=loadstring(a);if not m then Networking_SystemMessage(tostring(e));return end
   TheSim:SetPersistentString("mq6_pack",a,false,function()
-   TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./30edf06ee6c603c86ad34acdb2ee569ca2e48c48/farm_warly_v17.lua",function(c,d)
+   TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./ce6b0d2b475db734c55e183faf1b022a8b53b715/farm_warly_v17.lua",function(c,d)
     if c and d then local m,e=loadstring(c);if not m then Networking_SystemMessage(tostring(e));return end;TheSim:SetPersistentString("mq7_pack",c,false,launch)
     else Networking_SystemMessage("Farm QoL download failed");launch() end
    end,"GET")
