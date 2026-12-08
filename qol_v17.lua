@@ -1,4 +1,4 @@
--- DST Mobile QoL 4: bootstrap v1.7.1 (Farm automation repair)
+-- DST Mobile QoL 4: bootstrap v1.7.2 (Seasonal smart planting)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 local s=[====[
 return function(k,on)
@@ -59,7 +59,7 @@ local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring
 return
 end
 if ({till=true,farm=true,crop=true,smartpot=true,memory=true,book=true})[k] then
-TheSim:GetPersistentString("mq7_pack",function(ok,t)
+TheSim:GetPersistentString((k=="farm" or k=="crop") and "mq7_plant" or "mq7_pack",function(ok,t)
 local a,e=pcall(function() assert(ok and t,"Farm QoL: reopen v1.7");assert(loadstring(t))()(k,on) end)
 if not a then Networking_SystemMessage(tostring(e)) end
 end);return
@@ -480,7 +480,13 @@ TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile
   local m,e=loadstring(a);if not m then Networking_SystemMessage(tostring(e));return end
   TheSim:SetPersistentString("mq6_pack",a,false,function()
    TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./ce6b0d2b475db734c55e183faf1b022a8b53b715/farm_warly_v17.lua",function(c,d)
-    if c and d then local m,e=loadstring(c);if not m then Networking_SystemMessage(tostring(e));return end;TheSim:SetPersistentString("mq7_pack",c,false,launch)
+    if c and d then local m,e=loadstring(c);if not m then Networking_SystemMessage(tostring(e));return end;TheSim:SetPersistentString("mq7_pack",c,false,function()
+     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./1822a5a90e33371c6ecfb0c5cf31c645d5023aa7/farm_plant_v172.lua",function(g,h)
+      if not g or not h then Networking_SystemMessage("Smart planting download failed");launch();return end
+      local m,e=loadstring(g);if not m then Networking_SystemMessage(tostring(e));return end
+      TheSim:SetPersistentString("mq7_plant",g,false,launch)
+     end,"GET")
+    end)
     else Networking_SystemMessage("Farm QoL download failed");launch() end
    end,"GET")
   end)
