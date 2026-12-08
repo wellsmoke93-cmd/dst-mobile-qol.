@@ -1,4 +1,4 @@
--- Farming & Warly QoL 1.7: local-only. No privileged console commands.
+-- Farming & Warly QoL 1.7.1: confirmed action queue and spacing. Local-only. No privileged console commands.
 return function(k,on)
  local p=assert(ThePlayer,'Enter world first');local Q=p._mq7 or {};p._mq7=Q
  local W=require('widgets/widget');local I=require('widgets/image');local T=require('widgets/text');local IB=require('widgets/imagebutton')
@@ -72,9 +72,10 @@ return function(k,on)
   return pc,inv
  end
  local function actionbutton(pc,a)
-  if pc.ismastersim then pc.locomotor:PushAction(a,true)
-  elseif not pc.locomotor then if a.action.pre_action_cb then a.action.pre_action_cb(a) end;pc:RemoteActionButton(a,true)
-  elseif pc:CanLocomote() then a.preview_cb=function() pc:RemoteActionButton(a,true) end;pc.locomotor:PreviewAction(a,true) end
+  if pc.ismastersim then pc.locomotor:PushAction(a,true);return true
+  elseif not pc.locomotor then if a.action.pre_action_cb then a.action.pre_action_cb(a) end;pc:RemoteActionButton(a,true);return true
+  elseif pc:CanLocomote() then a.preview_cb=function() pc:RemoteActionButton(a,true) end;pc.locomotor:PreviewAction(a,true);return true end
+  return false
  end
  local function pointaction(pc,x,z,kind)
   local a,b=pc:GetGroundUseAction(Vector3(x,0,z))
@@ -134,92 +135,223 @@ return function(k,on)
   say(k..' off');return
  end
  if k=='till' then
-  local w=panel(115,120);local title=text(w,'2x2',0,-45,20);local mode=1;local dims={{2,2},{3,3},{2,5}}
-  local grid,active,index,attempt,nexttry=nil,false,1,0,0
-  local function setup()
-   local x,y,z=p.Transform:GetWorldPosition();local map=TheWorld.Map
-   local tx,tz=map:GetTileCoordsAtPoint(x,y,z);local cx,cy,cz=map:GetTileCenterPoint(tx,tz)
-   if not cx or not cz then return false end
-   local d=dims[mode];grid={}
-   for j=1,d[2] do for i=1,d[1] do grid[#grid+1]={x=cx+(i-(d[1]+1)/2)*(3.7/d[1]),z=cz+(j-(d[2]+1)/2)*(3.7/d[2])} end end
-   index=1;attempt=0;nexttry=0;return true
+  local w=panel(115,120);local title=text(w,'3x3',0,-45,20)
+  local mode=1;local modes={'3x3','HEX 10','2x2'}
+  local grid,active,tileid,pending=nil,false,nil,nil
+  local function tile()
+   local x,y,z=p.Transform:GetWorldPosition();local m=TheWorld.Map
+   if m:GetTileAtPoint(x,y,z)~=WORLD_TILES.FARMING_SOIL then return nil end
+   local tx,tz=m:GetTileCoordsAtPoint(x,y,z);local cx,cy,cz=m:GetTileCenterPoint(tx,tz)
+   if not cx or not cz then return nil end
+   return tostring(tx)..','..tostring(tz),cx,cz
   end
-  button(w,'farm_hoe',-35,0,function() active=false;mode=mode%#dims+1;setup();title:SetString(dims[mode][1]..'x'..dims[mode][2]) end)
-  local go=button(w,'shovel',35,0,function()
-   if active then active=false;Q.tilling=false;title:SetString('Paused');return end
-   if setup() then Q.farmmode=0;Q.tilling=true;active=true;title:SetString('Till 0/'..#grid) end
+  local function setup()
+   local id,cx,cz=tile();if not id then grid=nil;tileid=nil;return false end
+   tileid=id;grid={};pending=nil
+   local spacing=math.max(1.25,TUNING.FARM_TILL_SPACING or 1.25)+.025
+   local function add(x,z) grid[#grid+1]={x=cx+x,z=cz+z,tries=0,wait=0} end
+   if mode==1 then
+    for j=-1,1 do for i=-1,1 do add(i*spacing,j*spacing) end end
+   elseif mode==2 then
+    -- Staggered rows 3-4-3: nearest neighbours have equal separation.
+    for j=-1,1 do
+     local n=j==0 and 4 or 3
+     for i=1,n do add((i-(n+1)/2)*spacing,j*spacing*math.sqrt(3)/2) end
+    end
+   else for j=-1,1,2 do for i=-1,1,2 do add(i*.95,j*.95) end end end
+   return true
+  end
+  local function pause(msg)
+   active=false;Q.tilling=false;pending=nil;title:SetString(msg)
+  end
+  button(w,'farm_hoe',-35,0,function()
+   pause('');mode=mode%#modes+1;setup();title:SetString(modes[mode])
+  end)
+  button(w,'shovel',35,0,function()
+   if active then pause('Paused');return end
+   if setup() then Q.farmmode=0;Q.tilling=true;active=true;title:SetString('Till 0/'..#grid)
+   else title:SetString('Stand on farm soil') end
   end)
   local c=p.HUD.controls;local overlay=c:AddChild(W('FarmGrid'));overlay:SetClickable(false);Q[k..'overlay']=overlay
   pcall(function() overlay:MoveToBack() end)
   local dots={}
   for i=1,10 do local d=overlay:AddChild(I('images/global.xml','square.tex'));d:ScaleToSize(9,9);d:SetClickable(false);d:Hide();dots[i]=d end
   local function occupied(q)
-   for _,e in ipairs(TheSim:FindEntities(q.x,0,q.z,.34,nil,{'INLIMBO','FX','DECOR'},{'soil','farm_plant'})) do if e:IsValid() then return true end end
+   for _,e in ipairs(TheSim:FindEntities(q.x,0,q.z,.28,nil,{'INLIMBO','FX','DECOR','NOCLICK','NOBLOCK'},{'soil','farm_plant'})) do
+    if e:IsValid() and (e:HasTag('soil') or e:HasTag('farm_plant')) then return true end
+   end
    return false
   end
-  local function can(q) return TheWorld.Map:CanTillSoilAtPoint(q.x,0,q.z) end
+  local function can(q)
+   return TheWorld.Map:GetTileAtPoint(q.x,0,q.z)==WORLD_TILES.FARMING_SOIL and TheWorld.Map:CanTillSoilAtPoint(q.x,0,q.z)
+  end
   tick(.12,function()
    local inv=inventory();local held=inv and inv:GetEquippedItem(EQUIPSLOTS.HANDS)
    local equipped=held and (held.prefab=='farm_hoe' or held.prefab=='golden_farm_hoe' or held:HasTag('farmtiller'))
    show(w,equipped or active)
-   if not playing() or not equipped then overlay:Hide();return end
-   if not active then
-    local x,y,z=p.Transform:GetWorldPosition();local tx,tz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);local id=tostring(tx)..','..tostring(tz)
-    if Q.tilltile~=id or not grid then Q.tilltile=id;setup() end
-   elseif not grid then setup() end
+   if active and not Q.tilling then pause('Paused') end
+   if not playing() or not equipped then overlay:Hide();if active and not equipped then pause('Equip hoe') end;return end
+   if not active then local id=tile();if id~=tileid or not grid then setup() end end
    if not grid then overlay:Hide();return end
    overlay:Show();local wp=c:GetWorldPosition();local sc=c:GetScale().x
-   if sc and sc>0 then for i,d in ipairs(dots) do local q=grid[i];if q then local sx,sy=TheSim:GetScreenPos(q.x,0,q.z);if sx and sy then d:SetPosition((sx-wp.x)/sc,(sy-wp.y)/sc);if occupied(q) then d:SetTint(.35,.8,1,.8) elseif can(q) then d:SetTint(.3,1,.3,.85) else d:SetTint(1,.25,.2,.8) end;d:Show() else d:Hide() end else d:Hide() end end end
-   if active and not Q.tilling then active=false;title:SetString('Paused') end
-   if not active or GetTime()<nexttry then return end
+   local completed,blocked=0,0
+   for i,d in ipairs(dots) do
+    local q=grid[i]
+    if q then
+     q.done=occupied(q);q.allowed=not q.done and can(q)
+     if q.done then completed=completed+1 elseif not q.allowed then blocked=blocked+1 end
+     if sc and sc>0 then
+      local sx,sy=TheSim:GetScreenPos(q.x,0,q.z)
+      if sx and sy then
+       d:SetPosition((sx-wp.x)/sc,(sy-wp.y)/sc)
+       if q.done then d:SetTint(.35,.8,1,.8) elseif q.allowed then d:SetTint(.3,1,.3,.85) else d:SetTint(1,.25,.2,.8) end
+       d:Show()
+      else d:Hide() end
+     end
+    else d:Hide() end
+   end
+   if not active then return end
+   title:SetString('Till '..completed..'/'..#grid)
+   if completed==#grid then pause('Done '..completed..'/'..#grid);return end
+   local now=GetTime()
+   if pending then
+    if pending.done then pending=nil
+    elseif now<pending.deadline then return
+    else pending.wait=now+.8;pending=nil end
+   end
    local pc=idle();if not pc then return end
-   local q=grid[index]
-   if not q then active=false;Q.tilling=false;title:SetString('Done');return end
-   if occupied(q) or not can(q) or attempt>=2 then index=index+1;attempt=0;title:SetString('Till '..(index-1)..'/'..#grid);return end
-   if pointaction(pc,q.x,q.z,ACTIONS.TILL) then attempt=attempt+1;nexttry=GetTime()+1.3 else active=false;Q.tilling=false;title:SetString('Move closer') end
+   local px,py,pz=p.Transform:GetWorldPosition();local best,dist
+   local retryable=false
+   for _,q in ipairs(grid) do
+    if not q.done and q.allowed and q.tries<4 then
+     retryable=true
+     if now>=q.wait then
+      local d=(px-q.x)^2+(pz-q.z)^2
+      if not dist or d<dist then best,dist=q,d end
+     end
+    end
+   end
+   if not best then
+    if not retryable then pause(completed..'/'..#grid..' blocked - retry') end
+    return
+   end
+   best.tries=best.tries+1
+   if pointaction(pc,best.x,best.z,ACTIONS.TILL) then
+    pending=best;best.deadline=now+4.5
+   else best.wait=now+1.25 end
   end)
  elseif k=='farm' then
-  local w=panel(225,120);local t=text(w,'OFF',0,-43,20);local mode=0;local modes={'OFF','TEND','HARVEST','PLANT','WATER'}
-  local done,last,lasttime={},nil,0
+  local w=panel(225,120);local t=text(w,'OFF',0,-43,20)
+  local mode=0;local modes={'OFF','TEND','HARVEST','PLANT','WATER'}
+  local pending,seedname;local attempts,watered={},{}
   local b,set=button(w,'wateringcan',0,0,function() end)
-  b:SetOnClick(function() if editing() then return end;mode=(mode+1)%#modes;Q.farmmode=mode;if mode>0 then Q.tilling=false end;done={};last=nil;t:SetString(modes[mode+1]);set(({'wateringcan','seeds','carrot','seeds','wateringcan'})[mode+1]) end)
-  tick(.4,function()
+  local function reset()
+   pending=nil;attempts={};watered={};seedname=nil
+  end
+  b:SetOnClick(function()
+   if editing() then return end
+   mode=(mode+1)%#modes;Q.farmmode=mode;if mode>0 then Q.tilling=false end
+   reset();t:SetString(modes[mode+1]);set(({'wateringcan','seeds','carrot','seeds','wateringcan'})[mode+1])
+  end)
+  local function isseed(i) return i and i:IsValid() and (i.prefab=='seeds' or i.prefab:match('_seeds$')) end
+  local function getseed()
+   local i=selected()
+   if isseed(i) then seedname=i.prefab end
+   if not seedname then return nil end
+   local found;eachitem(function(v) if v.prefab==seedname and not found then found=v end end)
+   return found
+  end
+  local function percent(i)
+   if not i or not i:IsValid() then return nil end
+   local f=i.components and i.components.finiteuses
+   if f and f.GetPercent then return f:GetPercent()*100 end
+   local ii=i.replica and i.replica.inventoryitem;local c=ii and ii.classified
+   local v=c and c.percentused and c.percentused:value()
+   return type(v)=='number' and v>=0 and v<=100 and v or nil
+  end
+  local function farmtiles(x,y,z)
+   local m=TheWorld.Map;local tx,tz=m:GetTileCoordsAtPoint(x,y,z);local list={}
+   for dx=-2,2 do for dz=-2,2 do
+    local cx,cy,cz=m:GetTileCenterPoint(tx+dx,tz+dz)
+    if cx and cz and (cx-x)^2+(cz-z)^2<=36 and m:GetTileAtPoint(cx,0,cz)==WORLD_TILES.FARMING_SOIL then
+     list[#list+1]={x=cx,z=cz,id=tostring(tx+dx)..','..tostring(tz+dz),d=(cx-x)^2+(cz-z)^2}
+    end
+   end end
+   table.sort(list,function(a,b)return a.d<b.d end);return list
+  end
+  local function harvestable(e) return e:IsValid() and e:HasTag('farm_plant') and (e:HasTag('pickable') or e:HasTag('readyforharvest') or e:HasTag('harvestable')) end
+  local function confirmed(q)
+   if q.mode==1 then return not q.e:IsValid() or not q.e:HasTag('tendable_farmplant')
+   elseif q.mode==2 then return not harvestable(q.e)
+   elseif q.mode==3 then return not q.e:IsValid() or not q.e:HasTag('soil')
+   elseif q.mode==4 then local n=percent(q.can);return n and q.pct and n<q.pct end
+  end
+  local function allowed(id,now)
+   local a=attempts[id];return not a or now>=a.next
+  end
+  local function record(id,now)
+   local a=attempts[id] or {n=0};a.n=a.n+1;a.next=now+(a.n>=3 and 12 or 1);attempts[id]=a
+  end
+  tick(.35,function()
    local x,y,z=p.Transform:GetWorldPosition()
-   local near=TheSim:FindEntities(x,y,z,6,nil,{'INLIMBO','NOCLICK','burning'},{'soil','farm_plant'})
-   if mode>0 and Q.farmmode==0 then mode=0;t:SetString('OFF');set('wateringcan') end
-   show(w,#near>0 or mode>0)
+   local near=TheSim:FindEntities(x,y,z,6,nil,{'INLIMBO','NOCLICK','burning','smolder'},{'soil','farm_plant'})
+   local tiles=farmtiles(x,y,z)
+   if mode>0 and Q.farmmode==0 then mode=0;reset();t:SetString('OFF');set('wateringcan') end
+   show(w,#near>0 or #tiles>0 or mode>0)
    if mode==0 then return end
+   local now=GetTime()
+   if pending then
+    if confirmed(pending) then
+     attempts[pending.id]=nil
+     if pending.mode==4 then watered[pending.id]=true end
+     pending=nil
+    elseif now<pending.deadline then return
+    else record(pending.id,now);pending=nil end
+   end
    local pc,inv=idle(mode==3);if not pc then return end
-   local now=GetTime();local best,dist
+   if mode==2 and inv:IsFull() then t:SetString('Inventory full');return end
    if mode==4 then
     local held=inv:GetEquippedItem(EQUIPSLOTS.HANDS)
     if not held or (held.prefab~='wateringcan' and held.prefab~='premiumwateringcan') then t:SetString('Equip can');return end
-    for _,e in ipairs(near) do local ex,ey,ez=e.Transform:GetWorldPosition();local tx,tz=TheWorld.Map:GetTileCoordsAtPoint(ex,ey,ez);local id=tostring(tx)..','..tostring(tz);if not done[id] then local cx,cy,cz=TheWorld.Map:GetTileCenterPoint(tx,tz);if cx and cz and pointaction(pc,cx,cz,ACTIONS.POUR_WATER_GROUNDTILE) then done[id]=true;t:SetString('WATER');return end end end
-    return
-   end
-   local seed=mode==3 and selected() or nil
-   if mode==3 and (not seed or not seed:HasTag('deployedplant') and not seed:HasTag('farmplantable') and not (seed.prefab=='seeds' or seed.prefab:match('_seeds$'))) then t:SetString('Select seeds');return end
-   for _,e in ipairs(near) do
-    if e:IsValid() and not (e==last and now-lasttime<2) and (mode~=1 or not done[e.GUID]) then
-     local a
-     if mode==3 and e:HasTag('soil') then
-      local picker=p.components.playeractionpicker;for _,act in ipairs(picker:GetUseItemActions(e,seed,true) or {}) do if act.action==ACTIONS.PLANTSOIL then a=act;break end end
-      if not a then for _,act in ipairs(picker:GetUseItemActions(e,seed,false) or {}) do if act.action==ACTIONS.PLANTSOIL then a=act;break end end end
-     elseif mode~=3 then
-      local act=pc:GetActionButtonAction(e)
-      if act and ((mode==1 and act.action==ACTIONS.INTERACT_WITH) or (mode==2 and (act.action==ACTIONS.PICK or act.action==ACTIONS.HARVEST))) then a=act end
+    local n=percent(held)
+    if held:HasTag('usesdepleted') or n==0 then t:SetString('Refill can');return end
+    if n==nil then t:SetString('Water level unavailable');return end
+    for _,q in ipairs(tiles) do
+     if not watered[q.id] and allowed(q.id,now) then
+      if pointaction(pc,q.x,q.z,ACTIONS.POUR_WATER_GROUNDTILE) then
+       pending={mode=4,id=q.id,can=held,pct=n,deadline=now+5};t:SetString('WATER');return
+      else record(q.id,now) end
      end
-     if a then local d=p:GetDistanceSqToInst(e);if not dist or d<dist then best,dist=a,d end end
+    end
+    t:SetString('WATER: waiting');return
+   end
+   local seed=mode==3 and getseed() or nil
+   if mode==3 and not seed then t:SetString(seedname and 'No seeds left' or 'Select seeds');return end
+   local best,dist
+   for _,e in ipairs(near) do
+    if e:IsValid() and allowed(e.GUID,now) then
+     local act
+     if mode==3 and e:HasTag('soil') and pc.GetItemUseAction then
+      local a=pc:GetItemUseAction(seed,e)
+      if a and a.action==ACTIONS.PLANTSOIL and a.target==e then act=a end
+     elseif (mode==1 and e:HasTag('tendable_farmplant')) or (mode==2 and harvestable(e)) then
+      local a=pc:GetActionButtonAction(e)
+      if a and a.target==e and ((mode==1 and a.action==ACTIONS.INTERACT_WITH) or (mode==2 and (a.action==ACTIONS.PICK or a.action==ACTIONS.HARVEST))) then act=a end
+     end
+     if act then local d=p:GetDistanceSqToInst(e);if not dist or d<dist then best,dist=act,d end end
     end
    end
-   if not best then return end
-   last,lasttime=best.target,now;t:SetString(modes[mode+1])
-   if mode==1 then done[last.GUID]=true end
+   if not best then t:SetString(modes[mode+1]..': waiting');return end
+   local e=best.target
+   local sent=false
    if mode==3 then
-    -- Inventory-item scene action is validated on the server as an ordinary player action.
-    if pc.ismastersim then pc:DoAction(best)
-    elseif pc.RemoteControllerUseItemOnSceneFromInvTile then pc:RemoteControllerUseItemOnSceneFromInvTile(best,seed) end
-   else actionbutton(pc,best) end
+    if pc.ismastersim then pc:DoAction(best);sent=true
+    elseif pc.RemoteControllerUseItemOnSceneFromInvTile and (not pc.locomotor or pc:CanLocomote()) then
+     pc:RemoteControllerUseItemOnSceneFromInvTile(best,seed);sent=true
+    end
+   else sent=actionbutton(pc,best) end
+   if sent then pending={mode=mode,e=e,id=e.GUID,deadline=now+5};t:SetString(modes[mode+1])
+   else record(e.GUID,now) end
   end)
  elseif k=='crop' then
   local w=panel(425,115);w:SetClickable(false)
