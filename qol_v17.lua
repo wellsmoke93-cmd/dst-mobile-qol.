@@ -1,4 +1,4 @@
--- DST Mobile QoL 4: bootstrap v1.7.8 (Local actions fix R3)
+-- DST Mobile QoL 4: bootstrap v1.7.8 (Combat speed and controller fishing R4)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 local s=[====[
 return function(k,on)
@@ -494,6 +494,7 @@ local function launch()
  local p=ThePlayer
  if p and p._mq178r then
   for k,v in pairs(p._mq178r) do
+   v.active=false;if v.unhook then v.unhook() end
    if v.task then v.task:Cancel() end
    if v.root and v.root.inst and v.root.inst:IsValid() then v.root:Kill() end
    p["_mq4auto_"..k]=nil
@@ -501,14 +502,14 @@ local function launch()
   p._mq178r=nil
  end
  if p and p._mq178_requests then for k,v in pairs(p._mq178_requests) do p._mq178_requests[k]=v+1 end end
- Networking_SystemMessage("QoL 1.7.8 R3: local actions")
+ Networking_SystemMessage("QoL 1.7.8 R4: combat speed + fishing")
  TheSim:SetPersistentString("mq4_pack",s,false,function()
   local ok,err=pcall(function() rawset(_G,"MW_CSS_OPENING",false);f()("menu") end)
   if not ok then Networking_SystemMessage(tostring(err)) end
  end)
  
 end
-TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./9d2cea8abec2a06aef9ffbcf4dbe3adaa79ae8e5/client_qol_v178_actions_r3.lua",function(a,b)
+TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./36122ad2a46beebb82d65b0b7efa5a773e2a4219/client_qol_v178_combat_fish_r4.lua",function(a,b)
  if a and b then
   local m,e=loadstring(a);if not m then Networking_SystemMessage(tostring(e));return end
   TheSim:SetPersistentString("mq6_pack",a,false,function()
