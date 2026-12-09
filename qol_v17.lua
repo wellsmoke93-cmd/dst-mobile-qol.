@@ -1,7 +1,9 @@
--- DST Mobile QoL 4: bootstrap v1.7.8 (Wendy retreat R7)
+-- DST Mobile QoL 4: bootstrap v1.7.8 (Curated 21 commands R8)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 local s=[====[
 return function(k,on)
+-- Old saved macros must not reactivate retired features.
+if ({range=true,armor=true,rarity=true,memory=true,forest=true,abigail=true})[k] then return end
 if k=="menu" then
 rawset(_G,"MW_CSS_OPENING",false)
 local function patchMover(body)
@@ -10,8 +12,8 @@ local result,n=body:gsub(a,function() return b end,1)
 if n~=1 then return false end
 body=result;return true
 end
-if not swap("local PRETTY = {",'local PRETTY = {\n["_mq4beef2"]="QoL: Beefalo HUD",["_mq4cook2"]="QoL: Craft Pot",["_mq4fire"]="QoL: Burn Time",["_mq4buff"]="QoL: Buff Timers",["_mq4ride"]="QoL: Ride Timer",["_mq4locallocalburn"]="QoL: Light Timer Local",["_mq4localday"]="QoL: Day Countdown",["_mq4localrange"]="QoL: Attack Range",["_mq4localgather"]="QoL: Auto Gather",["_mq4farmtill"]="QoL: Perfect Tilling",["_mq4farmfarm"]="QoL: Auto Farm",["_mq4farmcrop"]="QoL: Crop Planner",["_mq4farmsmartpot"]="QoL: Smart Craft Pot",["_mq4farmmemory"]="QoL: Warly Memory",["_mq4farmbook"]="QoL: Warly Recipe Book",["_mq4auto_speed"]="QoL: Auto Speed",["_mq4auto_fishing"]="QoL: Auto Fishing",["_mq4auto_heal"]="QoL: Auto Heal",["_mq4auto_forest"]="QoL: Auto Forest",["_mq4auto_abigail"]="QoL: Auto Abigail",') then return nil end
-if not swap("local ALLOW_PREFIX = {","local ALLOW_PREFIX = {\n_mq4beef2=true,_mq4cook2=true,_mq4fire=true,_mq4buff=true,_mq4ride=true,_mq4locallocalburn=true,_mq4localday=true,_mq4localrange=true,_mq4localgather=true,_mq4farmtill=true,_mq4farmfarm=true,_mq4farmcrop=true,_mq4farmsmartpot=true,_mq4farmmemory=true,_mq4farmbook=true,_mq4auto_speed=true,_mq4auto_fishing=true,_mq4auto_heal=true,_mq4auto_forest=true,_mq4auto_abigail=true,") then return nil end
+if not swap("local PRETTY = {",'local PRETTY = {\n["_mq4beef2"]="QoL: Beefalo HUD",["_mq4cook2"]="QoL: Craft Pot",["_mq4fire"]="QoL: Burn Time",["_mq4buff"]="QoL: Buff Timers",["_mq4ride"]="QoL: Ride Timer",["_mq4locallocalburn"]="QoL: Light Timer Local",["_mq4localday"]="QoL: Day Countdown",["_mq4localgather"]="QoL: Auto Gather",["_mq4farmtill"]="QoL: Perfect Tilling",["_mq4farmfarm"]="QoL: Auto Farm",["_mq4farmcrop"]="QoL: Crop Planner",["_mq4farmsmartpot"]="QoL: Smart Craft Pot",["_mq4farmbook"]="QoL: Warly Recipe Book",["_mq4auto_speed"]="QoL: Auto Speed",["_mq4auto_fishing"]="QoL: Auto Fishing",["_mq4auto_heal"]="QoL: Auto Heal",') then return nil end
+if not swap("local ALLOW_PREFIX = {","local ALLOW_PREFIX = {\n_mq4beef2=true,_mq4cook2=true,_mq4fire=true,_mq4buff=true,_mq4ride=true,_mq4locallocalburn=true,_mq4localday=true,_mq4localgather=true,_mq4farmtill=true,_mq4farmfarm=true,_mq4farmcrop=true,_mq4farmsmartpot=true,_mq4farmbook=true,_mq4auto_speed=true,_mq4auto_fishing=true,_mq4auto_heal=true,") then return nil end
 if not swap("if not P then return out end",[==[
 if not P then return out end
 -- Direct registration, bypass the original button-like filter.
@@ -22,23 +24,19 @@ add("_mq4buff",P._mq4buff,true)
 add("_mq4ride",P._mq4ride,true)
 add("_mq4locallocalburn",P._mq4locallocalburn,true)
 add("_mq4localday",P._mq4localday,true)
-add("_mq4localrange",P._mq4localrange,true)
 add("_mq4localgather",P._mq4localgather,true)
 add("_mq4farmtill",P._mq4farmtill,true)
 add("_mq4farmfarm",P._mq4farmfarm,true)
 add("_mq4farmcrop",P._mq4farmcrop,true)
 add("_mq4farmsmartpot",P._mq4farmsmartpot,true)
-add("_mq4farmmemory",P._mq4farmmemory,true)
 add("_mq4farmbook",P._mq4farmbook,true)
 add("_mq4auto_speed",P._mq4auto_speed,true)
 add("_mq4auto_fishing",P._mq4auto_fishing,true)
 add("_mq4auto_heal",P._mq4auto_heal,true)
-add("_mq4auto_forest",P._mq4auto_forest,true)
-add("_mq4auto_abigail",P._mq4auto_abigail,true)
 ]==]) then return nil end
 if not swap("self.targets = collect%({ includeChat = false }%)",[==[
 local qp=rawget(_G,"ThePlayer")
-if qp then for _,key in ipairs({"_mq4beef2","_mq4cook2","_mq4fire","_mq4buff","_mq4ride","_mq4locallocalburn","_mq4localday","_mq4localrange","_mq4localgather","_mq4farmtill","_mq4farmfarm","_mq4farmcrop","_mq4farmsmartpot","_mq4farmmemory","_mq4farmbook","_mq4auto_speed","_mq4auto_fishing","_mq4auto_heal","_mq4auto_forest","_mq4auto_abigail"}) do local w=qp[key];if w and w.inst and w.inst:IsValid() then w:Show() end end end
+if qp then for _,key in ipairs({"_mq4beef2","_mq4cook2","_mq4fire","_mq4buff","_mq4ride","_mq4locallocalburn","_mq4localday","_mq4localgather","_mq4farmtill","_mq4farmfarm","_mq4farmcrop","_mq4farmsmartpot","_mq4farmbook","_mq4auto_speed","_mq4auto_fishing","_mq4auto_heal"}) do local w=qp[key];if w and w.inst and w.inst:IsValid() then w:Show() end end end
 self.targets = collect({ includeChat = false })
 ]==]) then return nil end
 if not swap("local tt = tintTargetOf%(w%)%s+if tt then%s+h%.tintTarget = tt",[==[
@@ -47,26 +45,26 @@ if tt then
 h.tintTarget = tt]==]) then return nil end
 if not swap("if BP%._base%.OnDestroy then BP%._base%.OnDestroy%(self%) end",[==[
 local qp=rawget(_G,"ThePlayer")
-if qp then for _,key in ipairs({"_mq4beef2","_mq4cook2","_mq4fire","_mq4buff","_mq4ride","_mq4locallocalburn","_mq4localday","_mq4localrange","_mq4localgather","_mq4farmtill","_mq4farmfarm","_mq4farmcrop","_mq4farmsmartpot","_mq4farmmemory","_mq4farmbook","_mq4auto_speed","_mq4auto_fishing","_mq4auto_heal","_mq4auto_forest","_mq4auto_abigail"}) do local w=qp[key];if w and w.inst and w.inst:IsValid() and not w._mq4present then w:Hide() end end end
+if qp then for _,key in ipairs({"_mq4beef2","_mq4cook2","_mq4fire","_mq4buff","_mq4ride","_mq4locallocalburn","_mq4localday","_mq4localgather","_mq4farmtill","_mq4farmfarm","_mq4farmcrop","_mq4farmsmartpot","_mq4farmbook","_mq4auto_speed","_mq4auto_fishing","_mq4auto_heal"}) do local w=qp[key];if w and w.inst and w.inst:IsValid() and not w._mq4present then w:Hide() end end end
 if BP._base.OnDestroy then BP._base.OnDestroy(self) end]==]) then return nil end
 return body
 end
 rawset(_G,"MQ4_PATCH_MOVER",patchMover)
 rawset(_G,"MW_L",function(u) if not u then return TheSim:GetPersistentString("mq4_pack",function(ok,t) if ok and t then assert(loadstring(t))()("menu") end end) end;TheSim:QueryServer(u,function(a,b) if a and b then if u:find("btnplacer.lua",1,true) then local v=patchMover(a);if v then a=v else Networking_SystemMessage("QoL: Button Placer format changed") end end;local f,e=loadstring(a);if f then local ok,err=pcall(f);if not ok then Networking_SystemMessage(tostring(err)) end else Networking_SystemMessage(tostring(e)) end else Networking_SystemMessage("Download failed") end end,"GET") end)
-rawset(_G,"MW_TB","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/main/");local N=Networking_SystemMessage;local R={};local function c(k,v)return string.format([=[TheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()(%q,%s) end);if not a then Networking_SystemMessage(tostring(e)) end end)]=],k,tostring(v)) end;for i,k in ipairs({"boss","cook","light","beef","food","damage","buff","fuel","fire","ride","localburn","day","range","armor","rarity","gather","till","farm","crop","smartpot","memory","book","speed","fishing","heal","forest","abigail"}) do R[i]={number="M4-"..i,label=({"BOSS HP (host)","CRAFT POT","AUTO LIGHT","BEEFALO HUD (host)","FOOD VALUES","DAMAGE NUMBERS (host)","BUFF TIMERS (host)","AUTO FUEL","BURN TIME (host)","RIDE TIMER (host)","LIGHT TIMER LOCAL","DAY COUNTDOWN","ENEMY HIT RANGE","AUTO ARMOR","ITEM RARITY COLORS","AUTO GATHER","PERFECT TILLING","AUTO FARM","CROP PLANNER","SMART CRAFT POT","WARLY MEMORY (local diary)","WARLY RECIPE BOOK","AUTO SPEED (Local)","AUTO FISHING (Local)","AUTO HEAL (Local)","AUTO FOREST (Local)","AUTO ABIGAIL (Wendy)"})[i],parts={{mode="local",text=c(k,true).." --M"},{mode="local",label="Remove now",text=c(k,false)}}} end;rawset(_G,"MQ4_ROWS",R);TheSim:QueryServer(rawget(_G,"MW_TB").."commandscreen.lua",function(a,b) if not a or not b then N("Download failed");return end;local r,n=a:gsub("local function build%(list%)","local function build(list) local rows=rawget(_G,'MQ4_ROWS'); for i=#rows,1,-1 do table.insert(list,1,rows[i]) end",1);if n~=1 then N("Manager changed");return end;
+rawset(_G,"MW_TB","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/main/");local N=Networking_SystemMessage;local R={};local function c(k,v)return string.format([=[TheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()(%q,%s) end);if not a then Networking_SystemMessage(tostring(e)) end end)]=],k,tostring(v)) end;for _,row in ipairs({{23,"speed","AUTO SPEED (Local)"},{25,"heal","AUTO HEAL (Local)"},{1,"boss","BOSS HP (host)"},{6,"damage","DAMAGE NUMBERS (host)"},{7,"buff","BUFF TIMERS (host)"},{3,"light","AUTO LIGHT"},{8,"fuel","AUTO FUEL"},{11,"localburn","LIGHT TIMER LOCAL"},{9,"fire","BURN TIME (host)"},{12,"day","DAY COUNTDOWN"},{16,"gather","AUTO GATHER"},{24,"fishing","AUTO FISHING (Local)"},{17,"till","PERFECT TILLING"},{18,"farm","AUTO FARM"},{19,"crop","CROP PLANNER"},{2,"cook","CRAFT POT"},{20,"smartpot","SMART CRAFT POT"},{5,"food","FOOD VALUES"},{22,"book","WARLY RECIPE BOOK"},{4,"beef","BEEFALO HUD (host)"},{10,"ride","RIDE TIMER (host)"}}) do local i,k,label=row[1],row[2],row[3];R[#R+1]={number="M4-"..i,label=label,parts={{mode="local",text=c(k,true).." --M"},{mode="local",label="Remove now",text=c(k,false)}}} end;rawset(_G,"MQ4_ROWS",R);TheSim:QueryServer(rawget(_G,"MW_TB").."commandscreen.lua",function(a,b) if not a or not b then N("Download failed");return end;local r,n=a:gsub("local function build%(list%)","local function build(list) local rows=rawget(_G,'MQ4_ROWS'); for i=#rows,1,-1 do table.insert(list,1,rows[i]) end",1);if n~=1 then N("Manager changed");return end;
 local mover=[==[
 local patch=rawget(_G,"MQ4_PATCH_MOVER")
 if patch then local v=patch(body);if v then body=v else self:Msg("QoL: Button Placer format changed; opening original") end end
 ]==]
 local patched,mn=r:gsub("local chunk, err = loader%(body%)",function() return mover.."\nlocal chunk, err = loader(body)" end,1)
 if mn==1 then r=patched else N("QoL: mover hook unavailable") end
--- Install/Enable applies only these four HUD entries immediately.
+-- Install/Enable applies only these three HUD entries immediately.
 local autoDo=[==[
 local originalAutoDo=CS.Do
 function CS:Do(c)
  local before=status(c)
  originalAutoDo(self,c)
- if c.num=="M4-23" or c.num=="M4-24" or c.num=="M4-25" or c.num=="M4-26" or c.num=="M4-27" then
+ if c.num=="M4-23" or c.num=="M4-24" or c.num=="M4-25" then
   if before=="none" or before=="partial" or before=="off" then
    run(c);self:Msg("Activated. Close menu; tap HUD icon to stop.")
   elseif before=="on" then
@@ -78,16 +76,35 @@ end
 ]==]
 local rr,an=r:gsub("function CS:DoX%(c, x%)",function() return autoDo.."\nfunction CS:DoX(c, x)" end,1)
 if an==1 then r=rr else N("QoL: press Run after Install") end
+local cleanup=[==[
+local removed={range=true,armor=true,rarity=true,memory=true,forest=true,abigail=true}
+local function pruneQoL(list)
+ local out,changed={},false
+ for _,line in ipairs(list) do
+  local key=line:match('assert%(loadstring%(s%)%)%(%)%("([%w_]+)",true%)')
+  if key and removed[key] and line:find('TheSim:GetPersistentString("mq4_pack"',1,true) and line:find("--M",1,true) then
+   changed=true
+  else out[#out+1]=line end
+ end
+ return out,changed
+end
+local mc,oc
+D.macro,mc=pruneQoL(D.macro);D.off,oc=pruneQoL(D.off)
+if mc then TheSim:SetPersistentString("mw_macro",table.concat(D.macro,NL),false) end
+if oc then TheSim:SetPersistentString("mw_macro_off",table.concat(D.off,NL),false) end
+]==]
+local pr,pn=r:gsub("D%.macro, D%.off, D%.bak = split%(ok1 and m%), split%(ok2 and o%), false",function(v) return v.."\n"..cleanup end,1)
+if pn==1 then r=pr end
 local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring(e)) end end,"GET")
 return
 end
-if ({till=true,farm=true,crop=true,smartpot=true,memory=true,book=true})[k] then
+if ({till=true,farm=true,crop=true,smartpot=true,book=true})[k] then
 TheSim:GetPersistentString((k=="farm" or k=="crop") and "mq7_plant" or "mq7_pack",function(ok,t)
 local a,e=pcall(function() assert(ok and t,"Farm QoL: reopen v1.7");assert(loadstring(t))()(k,on) end)
 if not a then Networking_SystemMessage(tostring(e)) end
 end);return
 end
-if ({localburn=true,day=true,range=true,armor=true,rarity=true,gather=true,speed=true,fishing=true,heal=true,forest=true,abigail=true})[k] then
+if ({localburn=true,day=true,gather=true,speed=true,fishing=true,heal=true})[k] then
 TheSim:GetPersistentString("mq6_pack",function(ok,t)
 local a,e=pcall(function() assert(ok and t,"Client QoL: reopen v1.6");assert(loadstring(t))()(k,on) end)
 if not a then Networking_SystemMessage(tostring(e)) end
@@ -496,6 +513,26 @@ local f,e=loadstring(s)
 if not f then Networking_SystemMessage(tostring(e));return end
 local function launch()
  local p=ThePlayer
+ -- Stop retired features already running in this world, without touching live retained tasks.
+ local function clean(q,k,slot)
+  if not q then return end
+  if q[k.."task"] then q[k.."task"]:Cancel();q[k.."task"]=nil end
+  for _,suffix in ipairs({"root","overlay"}) do
+   local w=q[k..suffix];if w and w.inst and w.inst:IsValid() then w:Kill() end
+   q[k..suffix]=nil
+  end
+  p[slot]=nil
+ end
+ if p then
+  for _,k in ipairs({"range","armor","rarity"}) do clean(p._mq6,k,"_mq4local"..k) end
+  local q=p._mq6
+  if q and q.raritymarks then
+   for _,w in pairs(q.raritymarks) do if w and w.inst and w.inst:IsValid() then w:Kill() end end
+   q.raritymarks=nil
+  end
+  clean(p._mq7,"memory","_mq4farmmemory")
+  if p._mq7 then p._mq7.memoryenabled=false end
+ end
  if p and p._mqabi_retreat then
   local v=p._mqabi_retreat;v.active=false
   if v.task then v.task:Cancel() end
@@ -512,14 +549,14 @@ local function launch()
   p._mq178r=nil
  end
  if p and p._mq178_requests then for k,v in pairs(p._mq178_requests) do p._mq178_requests[k]=v+1 end end
- Networking_SystemMessage("QoL 1.7.8 R7: Abigail retreat")
+ Networking_SystemMessage("QoL 1.7.8 R8: 21 commands")
  TheSim:SetPersistentString("mq4_pack",s,false,function()
   local ok,err=pcall(function() rawset(_G,"MW_CSS_OPENING",false);f()("menu") end)
   if not ok then Networking_SystemMessage(tostring(err)) end
  end)
  
 end
-TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./d705fab2406af3d84da86065b94479a8371fe92f/client_qol_v178_abigail_r7.lua",function(a,b)
+TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./8dbbdea3ac917db91723d0dc8c0d6d324715bf74/client_qol_v178_quiet_r6.lua",function(a,b)
  if a and b then
   local m,e=loadstring(a);if not m then Networking_SystemMessage(tostring(e));return end
   TheSim:SetPersistentString("mq6_pack",a,false,function()
