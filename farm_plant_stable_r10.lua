@@ -72,7 +72,7 @@ end
 local function idle(allowactive)
 if not playing() then return nil end
 local pc=p.components.playercontroller;local inv=inventory()
-if not pc or not inv or not pc:IsEnabled() or pc:IsBusy() or pc:IsDoingOrWorking() or pc.directwalking or pc.placer or pc.deployplacer or inv:IsHeavyLifting() or (not allowactive and inv:GetActiveItem()) or p:GetBufferedAction() then return nil end
+if not pc or not inv or not pc:IsEnabled() or pc:IsBusy() or pc:IsDoingOrWorking() or pc.directwalking or pc.dragwalking or pc.placer or pc.deployplacer or inv:IsHeavyLifting() or (not allowactive and inv:GetActiveItem()) or p:GetBufferedAction() then return nil end
 local act=p:GetBufferedAction();if p:HasTag('attack') or (p.sg and p.sg:HasStateTag('attack')) or (act and act.action==ACTIONS.ATTACK) then return nil end
 local rider=p.replica.rider;if rider and rider:IsRiding() then return nil end
 return pc,inv
@@ -119,6 +119,8 @@ local v={};for i=1,3 do v[i]=(c[i] or 0)>0 and -c[i] or (zeros>0 and sum/zeros o
 return v
 end
 local function plotstamp(x,z)
+ local map=TheWorld.Map;local tx,tz=map:GetTileCoordsAtPoint(x,0,z);local cx,cy,cz=map:GetTileCenterPoint(tx,tz)
+ if cx and cz then x,z=cx,cz end
  local a={}
  for _,e in ipairs(TheSim:FindEntities(x,0,z,9,nil,{'INLIMBO'},{'soil','farm_plant','farm_plant_killjoy'})) do
   if e:IsValid() and (e:HasTag('farm_plant') or e:HasTag('farm_plant_killjoy') or (e:HasTag('soil') and not e:HasTag('NOCLICK') and not e:HasTag('NOBLOCK'))) then
@@ -405,7 +407,7 @@ return nil,tries>=16000 and 'Try simpler ratios' or not foundtiles and 'Prepare 
 end
 
 clear()
-if k=='farm' then Q.farmmode=0;Q.smartplan=nil elseif k=='crop' then Q.preview=nil end
+if k=='farm' then Q.farmmode=0;Q.smartplan=nil;Q.preview=nil elseif k=='crop' then Q.preview=nil end
 if not on then say(k..' off');return end
 if k=='farm' then
 local w=panel(225,120);local t=text(w,'OFF',0,-43,20)
@@ -591,6 +593,7 @@ local tiles=farmtiles(x,y,z)
 if mode>0 and Q.farmmode==0 then mode=0;reset();selectmode() end
 show(w,#near>0 or #tiles>0 or mode>0)
 if mode==0 then gotext:SetString('START');return end
+if not playing() then if pending then pending.deadline=GetTime()+9 end;return end
 if mode==3 and playing() and not seedname then local i=selected();if isseed(i) then seedname=i.prefab end end
 local now=GetTime()
 if pending then
