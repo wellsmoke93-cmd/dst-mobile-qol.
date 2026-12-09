@@ -31,7 +31,7 @@ local function abigailretreat(on)
  local function valid() return p._mqabi_retreat==S and w.inst and w.inst:IsValid() end
  local function status(s) if S.status~=s then S.status=s;sub:SetString(s) end end
  local function reset()
-  S.away=0;S.boss=nil;S.x=nil;S.z=nil;S.retreat=nil;S.soothed=nil;S.escaped=nil
+  S.away=0;S.boss=nil;S.x=nil;S.z=nil;S.retreat=nil;S.soothed=nil;S.escaped=nil;S.lastaway=nil
  end
  b:SetOnClick(function()
   if rawget(_G,"MW_BP_SCREEN") then return end
@@ -127,10 +127,11 @@ local function abigailretreat(on)
   local dist=math.sqrt((x-bx)^2+(z-bz)^2)
   local delta=dist-prevdist;S.x,S.z=x,z
   if attack then S.away=0;S.retreat=nil;S.soothed=nil;S.escaped=nil;status("Fighting");return end
-  if moving and delta>.06 then S.away=math.min(12,S.away+delta)
+  if moving and delta>.06 then S.away=math.min(12,S.away+delta);S.lastaway=GetTime()
   elseif delta<-.18 then S.away=0;S.retreat=nil;S.soothed=nil;S.escaped=nil
   elseif not S.retreat then S.away=math.max(0,S.away-.18) end
   if S.away>=3 and moving then S.retreat=true end
+  if S.retreat and GetTime()-(S.lastaway or 0)>2.5 then S.retreat=nil;S.away=0;S.soothed=nil;S.escaped=nil end
   if not S.retreat then status("Watching fight");return end
   local gd=p:GetDistanceSqToInst(g)
   if gd<9 and not target(g) then status("Abigail following");return end
@@ -141,7 +142,7 @@ local function abigailretreat(on)
   -- Escape is a short skill, not permanent invulnerability; respect its cooldown.
   local cd=p.components.spellbookcooldowns
   local cooling=cd and cd:GetSpellCooldownPercent("ghostcommand")
-  if escape and not (cooling and cooling>0) and (not S.escaped or now-S.escaped>5) and (target(g) or gd>16) then
+  if escape and not g:HasTag("notarget") and not (cooling and cooling>0) and (not S.escaped or now-S.escaped>5) and (target(g) or gd>16) then
    if cast(pc,f,escape) then S.escaped=now;S.next=now+1.4;status("Escape sent");return end
   end
   -- The second command is a toggle. Never send it when already defensive.
