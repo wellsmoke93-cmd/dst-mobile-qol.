@@ -120,7 +120,8 @@ return function(key,on)
    local h=hands(i)
    if moving(pc) then
     S.still=nil
-    if S.chosen and h~=S.chosen and GetTime()>(S.equiptime or 0) then
+    if S.chosen and h~=S.chosen then
+     if GetTime()<=(S.equiptime or 0) then return end
      S.chosen=nil;S.old=nil;S.manual=true
     end
     if S.manual or speeditem(h) or (h and (light[h.prefab] or h:HasTag("light"))) or night() then return end
@@ -182,7 +183,7 @@ return function(key,on)
    local pond=S.pond
    if not visible(pond) or not pond:HasTag("fishable") or p:GetDistanceSqToInst(pond)>36 then stop("Stand beside a fishable pond");return end
    if scene(pc,pond,ACTIONS.FISH) then
-    waitfor("Cast",function() return h:IsValid() and rod:GetTarget()==pond end,nil,9);status("Casting")
+    S.fail=0;waitfor("Cast",function() return h:IsValid() and rod:GetTarget()==pond end,nil,9);status("Casting")
    else
     S.fail=(S.fail or 0)+1;delay(.75)
     if S.fail>=4 then stop("Cast action not available") end
@@ -257,6 +258,8 @@ return function(key,on)
    each(i,function(e)
     local v=food[e.prefab]
     if not v or not fresh(e) then return end
+    if e.components and e.components.edible then v=e.components.edible:GetHealth(p) end
+    if v<=0 then return end
     local a=picker:GetInventoryActions(e)[1];local m
     if a and a.action==ACTIONS.EAT then m="tile"
     else local b=pc:GetItemSelfAction(e);if b and b.action==ACTIONS.EAT then m="self" end end
