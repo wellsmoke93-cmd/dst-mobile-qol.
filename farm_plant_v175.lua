@@ -187,7 +187,7 @@ if jobs<=0 or (onlyL and (types~=2 or total~=8)) then return end
 if onlyL then for _,n in ipairs(available) do local c=counts[n] or 0;if c~=0 and c~=4 then return end end end
 balanced=true;local v={};for n,cnt in pairs(counts) do if cnt>0 then v[n]=cnt end end
 local risk=0;for k=1,3 do risk=risk+math.max(0,demand[k]-(TUNING.STARTING_NUTRIENTS_MIN or 20)) end
-candidates[#candidates+1]={counts=v,score=jobs*100+types*2+variety*.1-risk*3,total=total,demand=demand,risk=risk}
+candidates[#candidates+1]={counts=v,score=jobs*100+types*2+variety*.1-risk*3+(onlyL and v.potato and v.tomato and 20 or 0),total=total,demand=demand,risk=risk}
 return
 end
 local n=available[i];local lim=seedlimit[n];local v=vectors[n]
