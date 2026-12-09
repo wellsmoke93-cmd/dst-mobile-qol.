@@ -118,6 +118,15 @@ for i=1,3 do sum=sum+(c[i] or 0);if (c[i] or 0)==0 then zeros=zeros+1 end end
 local v={};for i=1,3 do v[i]=(c[i] or 0)>0 and -c[i] or (zeros>0 and sum/zeros or 0) end
 return v
 end
+local function plotstamp(x,z)
+ local a={}
+ for _,e in ipairs(TheSim:FindEntities(x,0,z,9,nil,{'INLIMBO'},{'soil','farm_plant','farm_plant_killjoy'})) do
+  if e:IsValid() and (e:HasTag('farm_plant') or e:HasTag('farm_plant_killjoy') or (e:HasTag('soil') and not e:HasTag('NOCLICK') and not e:HasTag('NOBLOCK'))) then
+   a[#a+1]=tostring(e.GUID)..':'..e.prefab
+  end
+ end
+ table.sort(a);return table.concat(a,',')
+end
 local function makeplan(scope,onlyL)
 scope=scope or 4
 local work=0;local function pulse(n) work=work+n;if work>=6000 then work=0;coroutine.yield() end end
@@ -377,7 +386,7 @@ local need={};local desc={};local totals={}
 for _,g in ipairs(groups) do desc[#desc+1]=name(g.n)..' x'..g.c;need[g.n]=used[g.n] or 0;if need[g.n]>0 then totals[#totals+1]=name(g.n)..' x'..need[g.n] end end
 local ids={};local free=0
 for _,q in ipairs(tiles) do ids[q.id]=true;free=free+#q.holes end
-return {jobs=jobs,done={},season=season,description=table.concat(desc,' + '),totaldescription=table.concat(totals,' + '),perTile=candidate.total,need=0,required=need,unused=free-#jobs,tile=tx..','..tz,tiles=ids,scope=#tiles,score=candidate.score,shape=shape,demand=candidate.demand,risk=candidate.risk}
+return {jobs=jobs,done={},season=season,description=table.concat(desc,' + '),totaldescription=table.concat(totals,' + '),perTile=candidate.total,need=0,required=need,unused=free-#jobs,tile=tx..','..tz,tiles=ids,scope=#tiles,score=candidate.score,shape=shape,demand=candidate.demand,risk=candidate.risk,expected=all}
 end
 for _,candidate in ipairs(candidates) do
 if tries>=16000 or (best and candidate.score<=best.score) then break end
@@ -415,7 +424,8 @@ pending=nil;attempts={};watered={};seedname=nil;plan=nil;search=nil;searchkey=ni
 end
 local function finish(message,keepplan)
 mode=0;Q.farmmode=0;pending=nil;search=nil;searchkey=nil;worktiles=nil;gotext:SetString('START');t:SetString(message)
-if not keepplan then plan=nil;Q.smartplan=nil;Q.preview=nil end
+if keepplan and plan then plan.completedstamp=(function() local x,y,z=p.Transform:GetWorldPosition();return plotstamp(x,z) end)();Q.preview=nil
+else plan=nil;Q.smartplan=nil;Q.preview=nil end
 end
 local function selectmode()
 local o=choices[choice];scope=sizes[sizechoice];Q.smartscope=scope;Q.smartpair=o[3];Q.preview=nil
@@ -501,7 +511,7 @@ table.sort(list,function(a,b)return a.d<b.d end);return list
 end
 local function harvestable(e) return e:IsValid() and e:HasTag('farm_plant') and not e:HasTag('farm_plant_killjoy') and (e:HasTag('pickable') or e:HasTag('readyforharvest') or e:HasTag('harvestable')) end
 local function choosewater(anchor,n)
- local tx,tz=anchor:match('^(-?%d+),(-?%d+)$');tx,tz=tonumber(tx),tonumber(tz)
+ local tx,tz=anchor:match('^(%-?%d+),(%-?%d+)$');tx,tz=tonumber(tx),tonumber(tz)
  if not tx or not tz then return nil end
  local sets={{{0,0}}}
  if n==2 then sets={{{0,0},{1,0}},{{0,0},{-1,0}},{{0,0},{0,1}},{{0,0},{0,-1}}}
@@ -517,6 +527,45 @@ local function choosewater(anchor,n)
   if #list==n and (not score or d<score) then best,score=list,d end
  end
  return best
+end
+-- Recheck the real grid after a coroutine yield or a completed planting.
+-- Only accept plants matching the original plan; never fill a reserved centre.
+local function validateplan(pl)
+ local map=TheWorld.Map
+ local actual={}
+ for id in pairs(pl.tiles) do
+  local ix,iz=id:match('^(%-?%d+),(%-?%d+)$');ix,iz=tonumber(ix),tonumber(iz)
+  local cx,cy,cz=map:GetTileCenterPoint(ix,iz)
+  if not cx or not cz or map:GetTileAtPoint(cx,0,cz)~=WORLD_TILES.FARMING_SOIL then return false end
+  for _,e in ipairs(TheSim:FindEntities(cx,0,cz,3.1,nil,{'INLIMBO'},{'farm_plant','farm_plant_killjoy'})) do
+   if e:IsValid() then
+    local x,y,z=e.Transform:GetWorldPosition();local tx,tz=map:GetTileCoordsAtPoint(x,y,z)
+    if tx==ix and tz==iz then
+     if e:HasTag('farm_plant_killjoy') then return false end
+     actual[#actual+1]={x=x,z=z,crop=cropof(e)}
+    end
+   end
+  end
+ end
+ local seen={}
+ for _,a in ipairs(actual) do
+  local hit,best
+  for i,q in ipairs(pl.expected) do
+   local d=(q.x-a.x)^2+(q.z-a.z)^2
+   if not seen[i] and q.crop==a.crop and d<=.30^2 and (not best or d<best) then hit,best=i,d end
+  end
+  if not hit then return false end
+  seen[hit]=true
+ end
+ for i,q in ipairs(pl.expected) do
+  if q.id then
+   if seen[i] then
+    if not q.e:IsValid() or not q.e:HasTag('soil') or q.e:HasTag('NOBLOCK') then pl.done[q.id]=true
+    else return false end
+   elseif pl.done[q.id] or not q.e:IsValid() or not q.e:HasTag('soil') or q.e:HasTag('NOCLICK') or q.e:HasTag('NOBLOCK') then return false end
+  elseif not seen[i] then return false end
+ end
+ return true
 end
 local function confirmed(q)
 if q.mode==1 then return not q.e:IsValid() or not q.e:HasTag('tendable_farmplant')
@@ -567,6 +616,7 @@ end
 end
 if mode==2 and inv:IsFull() then t:SetString('Inventory full');return end
 if mode==5 then
+if worktiles then local done=0;for _,q in ipairs(worktiles) do if watered[q.id] then done=done+1 end end;if done==#worktiles then finish('WATER DONE '..done..'/'..#worktiles);return end end
 local held=inv:GetEquippedItem(EQUIPSLOTS.HANDS)
 if not held or (held.prefab~='wateringcan' and held.prefab~='premiumwateringcan') then t:SetString('Equip can');return end
 local n=percent(held)
@@ -599,7 +649,7 @@ if mode==4 then
 if not plan then
 local tx,tz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);local anchor=tx..','..tz
 if anchor~=manualtile then t:SetString('Return to starting tile');search=nil;searchkey=nil;return end
-local sig=anchor..':'..TheWorld.state.season;local st=stock();local names={};for n in pairs(st) do names[#names+1]=n end;table.sort(names);for _,n in ipairs(names) do sig=sig..':'..n..'='..st[n] end
+local sig=anchor..':'..TheWorld.state.season..':'..plotstamp(x,z);local st=stock();local names={};for n in pairs(st) do names[#names+1]=n end;table.sort(names);for _,n in ipairs(names) do sig=sig..':'..n..'='..st[n] end
 if searchkey~=sig then search=nil;searchkey=sig end
 search=search or coroutine.create(function() return makeplan(scope,choices[choice][3]) end)
 local ok,result,why=coroutine.resume(search)
@@ -610,6 +660,7 @@ if not plan then finish(why or 'No combo');return end
 end
 if plan.season~=TheWorld.state.season then finish('Season changed - restart');return end
 local px,pz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);if not plan.tiles[px..','..pz] then t:SetString('Return to planned plot');return end
+if not validateplan(plan) then finish('Plot changed - restart');return end
 local remaining={};for _,job in ipairs(plan.jobs) do if not plan.done[job.id] then remaining[job.crop]=(remaining[job.crop] or 0)+1 end end
 local available=stock();for n,c in pairs(remaining) do if (available[n] or 0)<c then t:SetString('Need '..name(n)..' x'..c);return end end
 local bestd
@@ -630,7 +681,7 @@ end
 t:SetString('SMART: move closer / retry');return
 end
 else
-seed=manualseed();if not seed then t:SetString(seedname and 'No seeds left' or 'Select seed stack');return end
+seed=manualseed();if not seed then if seedname then finish('No seeds left') else t:SetString('Select seed stack') end;return end
 local bestd
 for _,e in ipairs(near) do
 if e:IsValid() and e:HasTag('soil') and not e:HasTag('NOCLICK') and not e:HasTag('NOBLOCK') and allowed(e.GUID,now) then local ex,ey,ez=e.Transform:GetWorldPosition();local ax,az=TheWorld.Map:GetTileCoordsAtPoint(ex,ey,ez);if ax..','..az==manualtile then local d=p:GetDistanceSqToInst(e);if not bestd or d<bestd then soil,bestd=e,d end end end
@@ -673,10 +724,10 @@ tick(.35,function()
 local s=TheWorld.state.season;local sel=selected();local n=sel and sel.prefab:match('^(.-)_seeds$');local d=n and defs[n]
 local plan=Q.smartplan
 local x,y,z=p.Transform:GetWorldPosition();if TheWorld.Map:GetTileAtPoint(x,y,z)~=WORLD_TILES.FARMING_SOIL and not d then show(w,false);return end
-if plan then local x,y,z=p.Transform:GetWorldPosition();local tx,tz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);if not plan.tiles[tostring(tx)..','..tostring(tz)] or plan.season~=s then plan=nil end end
+if plan then local tx,tz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);if not plan.tiles[tostring(tx)..','..tostring(tz)] or plan.season~=s then plan=nil elseif plan.completedstamp and plan.completedstamp~=plotstamp(x,z) then Q.smartplan=nil;plan=nil end end
 local why
 if not plan then
-local x,y,z=p.Transform:GetWorldPosition();local tx,tz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);local key=tx..','..tz..':'..s..':'..(Q.smartscope or 4)..':'..tostring(Q.smartpair)
+local x,y,z=p.Transform:GetWorldPosition();local tx,tz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);local key=tx..','..tz..':'..s..':'..(Q.smartscope or 4)..':'..tostring(Q.smartpair)..':'..plotstamp(x,z)
 local counts=stock();local ns={};for n in pairs(counts) do ns[#ns+1]=n end;table.sort(ns);for _,n in ipairs(ns) do key=key..':'..n..counts[n] end
 if not Q.preview or Q.preview.key~=key or (not Q.preview.job and GetTime()-Q.preview.time>8) then
 local scope=Q.smartscope or 4;local pair=Q.smartpair
