@@ -290,6 +290,15 @@ local function key(h,q)
  local u=lx*(q.cx>cx and -1 or 1)
  local v=lz*(q.cz>cz and -1 or 1)
  local kind=(sortkind-1)%12+1
+ -- Staggered inner bands: up to four singleton families can share
+ -- a 2x2 plot without all demanding the same inner corner.
+ if sortkind>=13 and sortkind<=24 then
+  local tier=(q.cx~=cx and u<-.25 and 1 or 0)+(q.cz~=cz and v<-.25 and 1 or 0)
+  local dx=kind%2==0 and -lx or lx
+  local dz=math.floor((kind-1)/2)%2==0 and lz or -lz
+  local axis=kind<=4 and dx or kind<=8 and dz or dx+dz
+  return tier*100+axis,kind<=4 and dz or dx
+ end
  local a
  if kind==1 then a=-u-v
  elseif kind==2 then a=-u
@@ -425,7 +434,7 @@ end
 local function manualseed()
 local i=selected();if isseed(i) then seedname=i.prefab end
 local seed=getseed(seedname)
-if not seed and not seedname then seed=getseed();if seed then seedname=seed.prefab end end
+if not seedname then return nil end
 return seed
 end
 local function plant(pc,seed,soil)
@@ -571,7 +580,7 @@ end
 t:SetString('SMART: move closer / retry');return
 end
 else
-seed=manualseed();if not seed then t:SetString(seedname and 'No seeds left' or 'No seeds');return end
+seed=manualseed();if not seed then t:SetString(seedname and 'No seeds left' or 'Select seed stack');return end
 local bestd
 for _,e in ipairs(near) do
 if e:IsValid() and e:HasTag('soil') and allowed(e.GUID,now) then local ex,ey,ez=e.Transform:GetWorldPosition();local ax,az=TheWorld.Map:GetTileCoordsAtPoint(ex,ey,ez);if ax..','..az==manualtile then local d=p:GetDistanceSqToInst(e);if not bestd or d<bestd then soil,bestd=e,d end end end
@@ -631,8 +640,12 @@ if d and not plan then
 set(sel.prefab);t:SetString(name(n)..' / '..s);u:SetString(d.good_seasons[s] and 'In season' or 'Wrong season');u:SetColour(d.good_seasons[s] and .4 or 1,d.good_seasons[s] and 1 or .35,.35,1);show(w,true)
 elseif plan then
 set('garlic_seeds');t:SetString('Per tile: '..plan.description)
-u:SetString('Seeds: '..(plan.totaldescription or ''))
-v:SetString(plan.scope..' tiles | '..#plan.jobs..' to plant | '..plan.unused..' free'..((plan.risk or 0)>0 and ' | check nutrients' or ''))
+local remaining={};local left=0
+for _,job in ipairs(plan.jobs) do if not plan.done[job.id] then remaining[job.crop]=(remaining[job.crop] or 0)+1;left=left+1 end end
+local ns={};for n in pairs(remaining) do ns[#ns+1]=n end;table.sort(ns)
+local labels={};for _,n in ipairs(ns) do labels[#labels+1]=name(n)..' x'..remaining[n] end
+u:SetString(left>0 and 'Seeds: '..table.concat(labels,' + ') or 'Planting complete')
+v:SetString(plan.scope..' tiles | '..(#plan.jobs-left)..'/'..#plan.jobs..' planted | '..plan.unused..' free'..((plan.risk or 0)>0 and ' | check nutrients' or ''))
 u:SetColour((plan.risk or 0)==0 and .4 or 1,(plan.risk or 0)==0 and 1 or .65,.35,1);show(w,true)
 else
 local x,y,z=p.Transform:GetWorldPosition()
