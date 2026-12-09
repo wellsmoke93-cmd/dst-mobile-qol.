@@ -1,4 +1,4 @@
--- DST Mobile QoL 4: bootstrap v1.7.8 (Curated 21 commands R8)
+-- DST Mobile QoL 4: bootstrap v1.7.8 (21 commands with native item icons R9)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 local s=[====[
 return function(k,on)
@@ -95,6 +95,59 @@ if oc then TheSim:SetPersistentString("mw_macro_off",table.concat(D.off,NL),fals
 ]==]
 local pr,pn=r:gsub("D%.macro, D%.off, D%.bak = split%(ok1 and m%), split%(ok2 and o%), false",function(v) return v.."\n"..cleanup end,1)
 if pn==1 then r=pr end
+-- Only QoL rows receive native item art; the original manager remains intact.
+local rowart=[==[
+local qoLIcons={
+ ["M4-23"]={"cane","RUN"},
+ ["M4-25"]={"perogies","HP"},
+ ["M4-1"]={"deerclops_eyeball","BOSS"},
+ ["M4-6"]={"spear","DMG"},
+ ["M4-7"]={"jellybeans","BUFF"},
+ ["M4-3"]={"lantern","LIGHT"},
+ ["M4-8"]={"lightbulb","FUEL"},
+ ["M4-11"]={"minerhat","TIME"},
+ ["M4-9"]={"torch","BURN"},
+ ["M4-12"]={"pocketwatch_recall","DAY"},
+ ["M4-16"]={"backpack","PICK"},
+ ["M4-24"]={"fishingrod","FISH"},
+ ["M4-17"]={"farm_hoe","TILL"},
+ ["M4-18"]={"seeds","FARM"},
+ ["M4-19"]={"gardeneerhat","PLAN"},
+ ["M4-2"]={"cookpot","POT"},
+ ["M4-20"]={"cookbook","RECIPE"},
+ ["M4-5"]={"meatballs","FOOD"},
+ ["M4-22"]={"portablecookpot_item","WARLY"},
+ ["M4-4"]={"beef_bell","BEEF"},
+ ["M4-10"]={"saddle_basic","RIDE"}
+}
+local qi=qoLIcons[c.num]
+if qi then
+ local tile=pc(function()
+  local bg=r:AddChild(Image("images/hud.xml","equip_slot.tex"))
+  rw[#rw+1]=bg
+  bg:SetPosition(-558,y);bg:ScaleToSize(48,48);bg:SetClickable(false)
+  return bg
+ end)
+ local art=pc(function()
+  local tex=qi[1]..".tex"
+  local atlas=GetInventoryItemAtlas(tex)
+  if not atlas then return nil end
+  local im=r:AddChild(Image(atlas,tex));rw[#rw+1]=im
+  im:SetPosition(-558,y);im:ScaleToSize(40,40);im:SetClickable(false)
+  return im
+ end)
+ if not art then
+  local t=mkText(r,-558,y,15,qi[2],48,false,{.96,.92,.82,1},CHATFONT)
+  t:SetClickable(false);rw[#rw+1]=t
+ end
+ rw[#rw+1]=mkText(r,-265,y,25,title,530,true,{.96,.92,.82,1},CHATFONT)
+else
+ rw[#rw+1]=mkText(r,-290,y,25,title,600,true,{.96,.92,.82,1},CHATFONT)
+end
+]==]
+local oldrow='rw[#rw + 1] = mkText(r, -290, y, 25, title, 600, true, { .96, .92, .82, 1 }, CHATFONT)'
+local startpos,endpos=r:find(oldrow,1,true)
+if startpos then r=r:sub(1,startpos-1)..rowart..r:sub(endpos+1) end
 local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring(e)) end end,"GET")
 return
 end
@@ -429,7 +482,7 @@ hook()
 local root=p.HUD:AddChild(require('widgets/widget')('QoL'..k..'Anchor'));root:SetHAnchor(ANCHOR_LEFT);root:SetVAnchor(ANCHOR_TOP);root:SetPosition(0,0,0);root:SetClickable(false);Q[k..'root']=root
 local w=root:AddChild(require('widgets/widget')('QoL'..k));Q[k]=w
 local ys={fire=-180,ride=-300,buff=-420};w:SetPosition(165,ys[k],0);w:SetClickable(false)
-local icons={fire='lantern',ride='saddle_basic',buff='spice_garlic'}
+local icons={fire='torch',ride='saddle_basic',buff='jellybeans'}
 local title={fire='Burn time',ride='Ride timer',buff='Buff timers'}
 local seticon=icon(w,icons[k],-112,0,45,true)
 local heading=text(w,23,title[k]);heading:SetPosition(20,36,0);heading:SetColour(.94,.8,.55,1)
@@ -549,20 +602,20 @@ local function launch()
   p._mq178r=nil
  end
  if p and p._mq178_requests then for k,v in pairs(p._mq178_requests) do p._mq178_requests[k]=v+1 end end
- Networking_SystemMessage("QoL 1.7.8 R8: 21 commands")
+ Networking_SystemMessage("QoL 1.7.8 R9: new icons")
  TheSim:SetPersistentString("mq4_pack",s,false,function()
   local ok,err=pcall(function() rawset(_G,"MW_CSS_OPENING",false);f()("menu") end)
   if not ok then Networking_SystemMessage(tostring(err)) end
  end)
  
 end
-TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./8dbbdea3ac917db91723d0dc8c0d6d324715bf74/client_qol_v178_quiet_r6.lua",function(a,b)
+TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./da4bf83acecde37ccc50ba4713a260a0fe90bffe/client_qol_v178_icons_r9.lua",function(a,b)
  if a and b then
   local m,e=loadstring(a);if not m then Networking_SystemMessage(tostring(e));return end
   TheSim:SetPersistentString("mq6_pack",a,false,function()
-   TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./ce6b0d2b475db734c55e183faf1b022a8b53b715/farm_warly_v17.lua",function(c,d)
+   TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./b88c1fbb5305eb16ed28494fa0e06a45917cb7cc/farm_warly_icons_r9.lua",function(c,d)
     if c and d then local m,e=loadstring(c);if not m then Networking_SystemMessage(tostring(e));return end;TheSim:SetPersistentString("mq7_pack",c,false,function()
-     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./979ae0637fb64a0360a019ed6e39df3ade63a572/farm_plant_v178.lua",function(g,h)
+     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./fa0b8f5685362fc62c38cbaa7d080fd4a533f66d/farm_plant_icons_r9.lua",function(g,h)
       if not g or not h then Networking_SystemMessage("Smart planting download failed");launch();return end
       local m,e=loadstring(g);if not m then Networking_SystemMessage(tostring(e));return end
       TheSim:SetPersistentString("mq7_plant",g,false,launch)
