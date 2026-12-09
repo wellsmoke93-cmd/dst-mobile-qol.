@@ -1,4 +1,4 @@
--- DST Mobile QoL 4: bootstrap v1.7.11 (Independent local automations)
+-- DST Mobile QoL 4: bootstrap v1.8.1 (Standalone automation menu)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 local s=[====[
 return function(k,on)
@@ -69,9 +69,57 @@ if k=="autopanel" then
  if q then if q.task then q.task:Cancel() end;if q.root and q.root.inst and q.root.inst:IsValid() then q.root:Kill() end;p._mq8=nil;p._mq4auto=nil end
  return
 end
-if ({speed=true,fishing=true,bird=true,forest=true,fertilize=true,heal=true})[k] then
+-- Menu and standalone console commands operate on the SAME task registry.
+local solo={
+ speed="37c9f4d2dd010ef8cc129a23e30c5380041e3d00/auto_speed_v180.lua",
+ fishing="c60d9a353be33e607fecbfd1d8afbb9f3f3afc95/auto_fishing_v180.lua",
+ forest="9eaddb657ad3966b437044b375603c8239010575/auto_forest_v180.lua",
+ heal="a6be4190d505ab890ef8ede2a154502acde188f8/auto_heal_v180.lua",
+}
+if solo[k] then
+ local p=ThePlayer
+ if not p or not p.HUD then Networking_SystemMessage("Use Local console in world");return end
+ local all=p._mqsolo or {};p._mqsolo=all
+ local requests=p._mqsolo_requests or {};p._mqsolo_requests=requests
+ local function note(m) Networking_SystemMessage("QoL "..k:upper()..": "..m) end
+ local function clearold()
+  local registry=p._mq11;local old=registry and registry[k]
+  if old then
+   old.active=false
+   if old.task then old.task:Cancel() end
+   if old.root and old.root.inst and old.root.inst:IsValid() then old.root:Kill() end
+   registry[k]=nil;p["_mq4auto_"..k]=nil
+  end
+  local q=p._mq8
+  if q and q.toggle and q.enabled and q.enabled[k] then q.toggle(k,false) end
+ end
+ clearold()
+ -- Remove cancels pending downloads too; ON is idempotent.
+ requests[k]=(requests[k] or 0)+1
+ local generation=requests[k]
+ if not on then
+  local v=all[k];if v and v.task then v.task:Cancel();v.task=nil end
+  all[k]=nil;note("OFF");return
+ end
+ if all[k] and all[k].task then note("Already ON");return end
+ local url="https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./"..solo[k]
+ TheSim:QueryServer(url,function(a,b)
+  if ThePlayer~=p or requests[k]~=generation then return end
+  if not a or not b then note("Download failed");return end
+  if all[k] and all[k].task then note("Already ON");return end
+  local fn,err=loadstring(a)
+  if not fn then note(tostring(err));return end
+  local ok,e=pcall(fn)
+  if not ok then
+   local v=all[k];if v and v.task then v.task:Cancel() end
+   all[k]=nil;note(tostring(e))
+  end
+ end,"GET")
+ return
+end
+if ({bird=true,fertilize=true})[k] then
 TheSim:GetPersistentString("mq11_auto",function(ok,t)
-local a,e=pcall(function() assert(ok and t,"Auto QoL: reopen v1.7.11");assert(loadstring(t))()(k,on) end)
+local a,e=pcall(function() assert(ok and t,"Auto QoL: reopen v1.8.1");assert(loadstring(t))()(k,on) end)
 if not a then Networking_SystemMessage(tostring(e)) end
 end);return
 end
