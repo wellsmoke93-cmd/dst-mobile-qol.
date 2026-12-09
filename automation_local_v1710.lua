@@ -56,7 +56,7 @@ local function editing()
  local e=rawget(_G,'MW_BP_SCREEN')
  return e and TheFrontEnd:GetActiveScreen()==e
 end
-local function setstatus(s) status:SetString(s) end
+local function setstatus(s) if Q.laststatus~=s then Q.laststatus=s;status:SetString(s) end end
 -- Independent size controls, persisted under the same key as Button Placer.
 local function resize(delta)
  local m=math.max(.45,math.min(2.2,(w.MW_mult or 1)+delta))
@@ -67,14 +67,14 @@ local function resize(delta)
   local t={}
   for l in (ok and s or ''):gmatch('[^\n]+') do if not l:match('^_mq4auto=') then t[#t+1]=l end end
   t[#t+1]='_mq4auto='..string.format('%.3f',w.MW_mult)
-  TheSim:SetPersistentString('mw_bp_mult',table.concat(t,'\n'),false)
+  TheSim:SetPersistentString('mw_bp_mult',table.concat(t,'\n'),false,function() end)
  end)
  setstatus('Size '..math.floor(m*100+.5)..'%')
 end
 local function small(s,x,fn)
  local b=w:AddChild(IB('images/hud.xml','equip_slot.tex','equip_slot.tex','equip_slot.tex'))
  b:SetPosition(x,47,0);b:SetScale(.65,.65,.65)
- b:SetText(s);b:SetOnClick(fn);return b
+ local t=b:AddChild(T(NUMBERFONT,30,s));t:SetClickable(false);t:SetPosition(0,0,0);b:SetOnClick(fn);return b
 end
 small('-',-45,function() resize(-.1) end)
 small('+',45,function() resize(.1) end)
@@ -161,7 +161,7 @@ local function near(radius,tags,fn,x,z)
 end
 local function hand(i) return i:GetEquippedItem(EQUIPSLOTS.HANDS) end
 local function moving(pc)
- return p:HasTag('moving') or pc.directwalking
+ return p:HasTag('moving') or (p.sg and p.sg:HasStateTag('moving')) or pc.directwalking or pc.dragwalking or pc.predictwalking
 end
 local function otherfarm()
  local f=p._mq7;return f and ((f.farmmode or 0)>0 or f.tilling)
@@ -256,8 +256,9 @@ local function seasonlight(h)
 end
 local speedrank={cane=2,orangestaff=1,walking_stick=2}
 local function speed(pc,i)
- if not Q.enabled.speed or Q.job or otherfarm() or TheWorld.state.isnight or danger()
-  or i:GetActiveItem() or pc:IsBusy() or pc:IsDoingOrWorking() then return end
+ if not Q.enabled.speed or Q.job or otherfarm() then return end
+ if TheWorld.state.isnight then setstatus('SPEED: paused at night');return end
+ if danger() or i:GetActiveItem() or pc:IsBusy() or pc:IsDoingOrWorking() then return end
  local h=hand(i);local a=p:GetBufferedAction()
  if a and a.action~=ACTIONS.WALKTO then return end
  if moving(pc) then
@@ -276,6 +277,7 @@ local function speed(pc,i)
   Q.speedmanual=nil
   if Q.speeditem and h==Q.speeditem and owns(Q.speedrestore) then equip(i,Q.speedrestore) end
   Q.speeditem=nil;Q.speedrestore=nil
+  setstatus('SPEED: ready - walk')
  end
 end
 local crops,fertdefs
