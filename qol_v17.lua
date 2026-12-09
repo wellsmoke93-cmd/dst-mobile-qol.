@@ -1,4 +1,4 @@
--- DST Mobile QoL 4: bootstrap v1.7.8 (21 commands, icon atlas recovery and animated HP Bars R12)
+-- DST Mobile QoL 4: bootstrap v1.7.8 (21 commands, Russian gardening and ordinary seeds R13)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 -- Presentation helpers only: no server-side health or gameplay changes.
 local function installPresentation(p)
@@ -237,7 +237,7 @@ return body
 end
 rawset(_G,"MQ4_PATCH_MOVER",patchMover)
 rawset(_G,"MW_L",function(u) if not u then return TheSim:GetPersistentString("mq4_pack",function(ok,t) if ok and t then assert(loadstring(t))()("menu") end end) end;TheSim:QueryServer(u,function(a,b) if a and b then if u:find("btnplacer.lua",1,true) then local v=patchMover(a);if v then a=v else Networking_SystemMessage("QoL: Button Placer format changed") end end;local f,e=loadstring(a);if f then local ok,err=pcall(f);if not ok then Networking_SystemMessage(tostring(err)) end else Networking_SystemMessage(tostring(e)) end else Networking_SystemMessage("Download failed") end end,"GET") end)
-rawset(_G,"MW_TB","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/main/");local N=Networking_SystemMessage;local R={};local function c(k,v)return string.format([=[TheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()(%q,%s) end);if not a then Networking_SystemMessage(tostring(e)) end end)]=],k,tostring(v)) end;for _,row in ipairs({{23,"speed","AUTO SPEED (Local)"},{25,"heal","AUTO HEAL (Local)"},{1,"boss","BOSS HP (host)"},{6,"damage","DAMAGE NUMBERS (host)"},{7,"buff","BUFF TIMERS (host)"},{3,"light","AUTO LIGHT"},{8,"fuel","AUTO FUEL"},{11,"localburn","LIGHT TIMER LOCAL"},{9,"fire","BURN TIME (host)"},{12,"day","DAY COUNTDOWN"},{16,"gather","AUTO GATHER"},{24,"fishing","AUTO FISHING (Local)"},{17,"till","PERFECT TILLING"},{18,"farm","AUTO FARM"},{19,"crop","CROP PLANNER"},{2,"cook","CRAFT POT"},{20,"smartpot","SMART CRAFT POT"},{5,"food","FOOD VALUES"},{22,"book","WARLY RECIPE BOOK"},{4,"beef","BEEFALO HUD (host)"},{10,"ride","RIDE TIMER (host)"}}) do local i,k,label=row[1],row[2],row[3];R[#R+1]={number="M4-"..i,label=label,parts={{mode="local",text=c(k,true).." --M"},{mode="local",label="Remove now",text=c(k,false)}}} end;rawset(_G,"MQ4_ROWS",R);TheSim:QueryServer(rawget(_G,"MW_TB").."commandscreen.lua",function(a,b) if not a or not b then N("Download failed");return end;local r,n=a:gsub("local function build%(list%)","local function build(list) local rows=rawget(_G,'MQ4_ROWS'); for i=#rows,1,-1 do table.insert(list,1,rows[i]) end",1);if n~=1 then N("Manager changed");return end;
+rawset(_G,"MW_TB","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/main/");local N=Networking_SystemMessage;local R={};local function c(k,v)return string.format([=[TheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()(%q,%s) end);if not a then Networking_SystemMessage(tostring(e)) end end)]=],k,tostring(v)) end;for _,row in ipairs({{23,"speed","AUTO SPEED (Local)"},{25,"heal","AUTO HEAL (Local)"},{1,"boss","BOSS HP (host)"},{6,"damage","DAMAGE NUMBERS (host)"},{7,"buff","BUFF TIMERS (host)"},{3,"light","AUTO LIGHT"},{8,"fuel","AUTO FUEL"},{11,"localburn","LIGHT TIMER LOCAL"},{9,"fire","BURN TIME (host)"},{12,"day","DAY COUNTDOWN"},{16,"gather","AUTO GATHER"},{24,"fishing","AUTO FISHING (Local)"},{17,"till","Вспашка грядок"},{18,"farm","Автоогород"},{19,"crop","План посадки"},{2,"cook","CRAFT POT"},{20,"smartpot","SMART CRAFT POT"},{5,"food","FOOD VALUES"},{22,"book","WARLY RECIPE BOOK"},{4,"beef","BEEFALO HUD (host)"},{10,"ride","RIDE TIMER (host)"}}) do local i,k,label=row[1],row[2],row[3];R[#R+1]={number="M4-"..i,label=label,parts={{mode="local",text=c(k,true).." --M"},{mode="local",label="Remove now",text=c(k,false)}}} end;rawset(_G,"MQ4_ROWS",R);TheSim:QueryServer(rawget(_G,"MW_TB").."commandscreen.lua",function(a,b) if not a or not b then N("Download failed");return end;local r,n=a:gsub("local function build%(list%)","local function build(list) local rows=rawget(_G,'MQ4_ROWS'); for i=#rows,1,-1 do table.insert(list,1,rows[i]) end",1);if n~=1 then N("Manager changed");return end;
 local mover=[==[
 local patch=rawget(_G,"MQ4_PATCH_MOVER")
 if patch then local v=patch(body);if v then body=v else self:Msg("QoL: Button Placer format changed; opening original") end end
@@ -787,7 +787,7 @@ local function launch()
   p._mq178r=nil
  end
  if p and p._mq178_requests then for k,v in pairs(p._mq178_requests) do p._mq178_requests[k]=v+1 end end
- Networking_SystemMessage("QoL 1.7.8 R12: icons + animated HP Bars")
+ Networking_SystemMessage("QoL 1.7.8 R13: Russian farm + seeds")
  TheSim:SetPersistentString("mq4_pack",s,false,function()
   local ok,err=pcall(function() rawset(_G,"MW_CSS_OPENING",false);f()("menu") end)
   if not ok then Networking_SystemMessage(tostring(err)) end
@@ -798,9 +798,9 @@ TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile
  if a and b then
   local m,e=loadstring(a);if not m then Networking_SystemMessage(tostring(e));return end
   TheSim:SetPersistentString("mq6_pack",a,false,function()
-   TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./d2d8f1de480e795954d733bda79982b2593a7d22/farm_warly_icons_r11.lua",function(c,d)
+   TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./d12d855ddfcb8720b19283ed0c5f7373ce74c01f/farm_warly_ru_r13.lua",function(c,d)
     if c and d then local m,e=loadstring(c);if not m then Networking_SystemMessage(tostring(e));return end;TheSim:SetPersistentString("mq7_pack",c,false,function()
-     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./22d9587ae8562d41db1b9eaad8d15aff76a86dfe/farm_plant_icons_r11.lua",function(g,h)
+     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./baa15fa8539d607b7f6235aebfb3835fb796e39f/farm_plant_ru_r13.lua",function(g,h)
       if not g or not h then Networking_SystemMessage("Smart planting download failed");launch();return end
       local m,e=loadstring(g);if not m then Networking_SystemMessage(tostring(e));return end
       TheSim:SetPersistentString("mq7_plant",g,false,launch)
