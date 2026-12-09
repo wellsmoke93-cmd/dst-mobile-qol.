@@ -1,5 +1,157 @@
--- DST Mobile QoL 4: bootstrap v1.7.8 (21 commands with stabilized gardening R10)
+-- DST Mobile QoL 4: bootstrap v1.7.8 (21 commands, resilient icons and HP Bars R11)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
+-- Presentation helpers only: no server-side health or gameplay changes.
+local function installPresentation(p)
+ local W=require("widgets/widget")
+ local I=require("widgets/image")
+ local T=require("widgets/text")
+ local alternatives={
+  cane={"orangestaff","walking_stick"},perogies={"dragonpie","healingsalve"},
+  deerclops_eyeball={"horn","spear"},jellybeans={"honey","spice_garlic"},
+  pocketwatch_recall={"pocketwatch_heal","pocketwatch_warp"},gardeneerhat={"farm_hoe","seeds"},
+  farm_plow_item={"farm_hoe","shovel"},farm_hoe={"golden_farm_hoe","shovel"},
+  cookbook={"portablecookpot_item","cookpot"},cookpot={"portablecookpot_item","cookbook"},
+  portablecookpot_item={"cookpot","cookbook"},beef_bell={"saddle_basic","horn"},
+  minerhat={"lantern","torch"},lightbulb={"fireflies","torch"},
+  backpack={"piggyback","cutgrass"},wateringcan={"premiumwateringcan","ice"},
+  lantern={"torch","lighter"},potato_seeds={"seeds"},saddle_basic={"horn","beef_bell"},
+ }
+ local short={cane="RUN",orangestaff="RUN",perogies="HP",dragonpie="HP",deerclops_eyeball="BOSS",
+ spear="DMG",jellybeans="BUFF",lantern="LAMP",lightbulb="FUEL",minerhat="TIME",torch="FIRE",
+ pocketwatch_recall="DAY",backpack="PICK",fishingrod="FISH",farm_hoe="TILL",farm_plow_item="GRID",
+ seeds="SEED",potato_seeds="PAIR",gardeneerhat="CARE",wateringcan="WATR",pumpkin="CROP",
+ cookpot="POT",cookbook="BOOK",meatballs="FOOD",portablecookpot_item="CHEF",beef_bell="BEEF",saddle_basic="RIDE"}
+ local cache={}
+ local function atlas(n)
+  if cache[n]~=nil then return cache[n] or nil end
+  local tex=n..".tex";local list,seen={},{}
+  local function add(a) if type(a)=="string" and not seen[a] then seen[a]=true;list[#list+1]=a end end
+  if type(GetInventoryItemAtlas)=="function" then local ok,a=pcall(GetInventoryItemAtlas,tex);if ok then add(a) end end
+  for _,a in ipairs({"images/inventoryimages.xml","images/inventoryimages1.xml","images/inventoryimages2.xml","images/inventoryimages3.xml","images/inventoryimages4.xml"}) do add(a) end
+  if TheSim.AtlasContains then
+   for _,a in ipairs(list) do
+    local ok,v=pcall(function() return TheSim:AtlasContains(a,tex) end)
+    if ok and v==true then cache[n]=a;return a end
+    if type(resolvefilepath)=="function" then
+     local good,path=pcall(resolvefilepath,a)
+     if good and path then local yes,has=pcall(function() return TheSim:AtlasContains(path,tex) end);if yes and has==true then cache[n]=a;return a end end
+    end
+   end
+  end
+  cache[n]=false;return nil
+ end
+ local function bind(parent,n,x,y,size,tag)
+  local im=parent:AddChild(I());im:SetPosition(x,y,0);im:SetClickable(false);im:Hide()
+  local t=parent:AddChild(T(NUMBERFONT or TALKINGFONT,math.max(11,math.min(19,size*.39)),""))
+  t:SetPosition(x,y,0);t:SetClickable(false);t:SetColour(.98,.91,.72,1);t:Hide()
+  local function set(v)
+   im:Hide();t:Hide();if not v then return end
+   local names={v};for _,a in ipairs(alternatives[v] or {}) do names[#names+1]=a end
+   for _,a in ipairs(names) do
+    local path=atlas(a)
+    if path then
+     local ok=pcall(function() im:SetTexture(path,a..".tex");im:ScaleToSize(size,size);im:Show() end)
+     if ok then return end
+    end
+   end
+   -- Some mobile engines lack the atlas probe. In that case attempt the game's
+   -- registered texture, but retain an always-visible semantic caption.
+   if not TheSim.AtlasContains and type(GetInventoryItemAtlas)=="function" then
+    pcall(function() local a=GetInventoryItemAtlas(v..".tex");if a then im:SetTexture(a,v..".tex");im:ScaleToSize(size*.76,size*.76);im:SetPosition(x,y+size*.12,0);im:Show() end end)
+    t:SetPosition(x,y-size*.31,0)
+   else t:SetPosition(x,y,0) end
+   t:SetString(tag or short[v] or v:gsub("_"," "):sub(1,4):upper());t:Show()
+  end
+  set(n);return set
+ end
+ rawset(_G,"MQ4_ICON_BIND",bind)
+ -- The original third-party HPB sender, chat filter, entity lookup, and
+ -- lifecycle stay in place. Decorate its actual bars after each base update.
+ if p._mqhpstylewatch then p._mqhpstylewatch:Cancel();p._mqhpstylewatch=nil end
+ local function alive(w) return w and w.inst and w.inst:IsValid() end
+ local function box(parent,r,g,b,a)
+  local im=parent:AddChild(I("images/global.xml","square.tex"));im:SetClickable(false);im:SetTint(r,g,b,a);return im
+ end
+ local function rect(im,width,height,x,y)
+  im:SetSize(math.max(.1,width),height);im:SetPosition(x or 0,y or 0,0)
+ end
+ local function lerp(a,b,t) return a+(b-a)*t end
+ local function clamp(v) return math.max(0,math.min(1,v)) end
+ local function resetbar(b)
+  if b._mqstyle and alive(b._mqstyle.root) then b._mqstyle.root:Kill() end
+  b._mqstyle=nil
+  for _,w in ipairs({b.g,b.f,b.t}) do if alive(w) then w:Show() end end
+ end
+ local function skin(b)
+  if b._mqstyle and alive(b._mqstyle.root) then return b._mqstyle end
+  local o={};o.root=b:AddChild(W("MQ4HPStyle"));o.root:SetClickable(false);b._mqstyle=o
+  o.edge=box(o.root,.07,.05,.04,1);o.bg=box(o.root,.12,.08,.07,.94)
+  o.trail=box(o.root,1,.60,.17,.92);o.fill=box(o.root,.8,.2,.1,1)
+  o.highlight=box(o.root,1,1,1,.18);o.flash=box(o.root,1,1,1,0)
+  o.shadow=o.root:AddChild(T(TALKINGFONT or NUMBERFONT,20,""));o.shadow:SetColour(.03,.02,.02,1);o.shadow:SetClickable(false)
+  o.text=o.root:AddChild(T(TALKINGFONT or NUMBERFONT,20,""));o.text:SetColour(1,.95,.84,1);o.text:SetClickable(false)
+  for _,w in ipairs({b.g,b.f,b.t}) do if alive(w) then w:Hide() end end
+  return o
+ end
+ local function draw(R,dt)
+  dt=math.min(.1,math.max(0,tonumber(dt) or .033))
+  for id,b in pairs(R.B or {}) do
+   local d=p._hd and p._hd[id];local e=R.E and R.E[id]
+   if alive(b) and d and d[1] and d[1]>0 and d[2] and d[3] and d[3]>0 and e and e:IsValid() then
+    local o=skin(b);local goal=clamp(d[2]/d[3])
+    if not o.hp then o.hp=goal;o.tail=goal;o.goal=goal;o.flashleft=0 end
+    if goal<o.goal then o.tail=math.max(o.tail,o.hp,o.goal);o.hold=GetTime()+.28;o.flashleft=.23;o.healing=false
+    elseif goal>o.goal then o.flashleft=.24;o.healing=true;o.tail=goal end
+    o.goal=goal;o.hp=lerp(o.hp,goal,math.min(1,dt*12))
+    if GetTime()>=(o.hold or 0) then o.tail=lerp(o.tail,goal,math.min(1,dt*3.5)) end
+    o.tail=math.max(o.hp,o.tail);o.flashleft=math.max(0,o.flashleft-dt)
+    local boss=e:HasTag("epic")
+    local width=boss and 138 or 96;local height=boss and 11 or 8
+    local red,green,blue
+    if d[1]==1 then red,green,blue=.30,.66,1
+    elseif d[1]==2 then red,green,blue=.31,.84,.40
+    elseif d[1]==3 then red,green,blue=.69,.70,.65
+    else
+     if goal>.5 then local t=(goal-.5)*2;red,green,blue=lerp(.98,.29,t),lerp(.75,.78,t),.20
+     else local t=goal*2;red,green,blue=.98,lerp(.13,.75,t),.16 end
+    end
+    if d[1]==5 then o.edge:SetTint(.69,.19,.12,1)
+    elseif boss then o.edge:SetTint(.68,.48,.21,1)
+    else o.edge:SetTint(.11,.08,.06,1) end
+    rect(o.edge,width+4,height+4);rect(o.bg,width,height)
+    rect(o.trail,width*o.tail,height,-width/2+width*o.tail/2,0)
+    rect(o.fill,width*o.hp,height,-width/2+width*o.hp/2,0);o.fill:SetTint(red,green,blue,1)
+    rect(o.highlight,width*o.hp,math.max(1,height*.23),-width/2+width*o.hp/2,height*.32)
+    rect(o.flash,width,height);if o.healing then o.flash:SetTint(.58,1,.56,o.flashleft*.9) else o.flash:SetTint(1,.83,.63,o.flashleft*1.25) end
+    local txt=tostring(d[2]).."/"..tostring(d[3]);if o.label~=txt then o.label=txt;o.text:SetString(txt);o.shadow:SetString(txt) end
+    o.text:SetPosition(0,height/2+14,0);o.shadow:SetPosition(1,height/2+13,0)
+    if goal<=.25 and d[1]>=4 then o.text:SetColour(1,.49,.35,1) else o.text:SetColour(1,.95,.84,1) end
+   end
+  end
+ end
+ local function attach()
+  if not p:IsValid() or not p.HUD or not p.HUD.controls then return end
+  local R=p.HUD.controls.hpb
+  if not alive(R) or type(R.OnUpdate)~="function" then return end
+  if R._mqhpwrapper and R.OnUpdate==R._mqhpwrapper then return end
+  local base=R.OnUpdate
+  if R._mqhpfailed==base then return end
+  local wrapper=function(self,dt)
+   base(self,dt)
+   local ok,err=pcall(draw,R,dt)
+   if not ok then
+    R._mqhpfailed=base
+    R.OnUpdate=base
+    for _,b in pairs(R.B or {}) do if alive(b) then pcall(resetbar,b) end end
+    if not R._mqhperror then R._mqhperror=true;Networking_SystemMessage("HP Bars style: "..tostring(err)) end
+   end
+  end
+  R._mqhpwrapper=wrapper;R.OnUpdate=wrapper
+ end
+ p._mqhpstylewatch=p:DoPeriodicTask(.4,function() pcall(attach) end,0)
+end
+local presentation_ok,presentation_error=pcall(installPresentation,ThePlayer)
+if not presentation_ok then Networking_SystemMessage("QoL visual setup: "..tostring(presentation_error)) end
 local s=[====[
 return function(k,on)
 -- Old saved macros must not reactivate retired features.
@@ -118,7 +270,8 @@ local qoLIcons={
  ["M4-5"]={"meatballs","FOOD"},
  ["M4-22"]={"portablecookpot_item","WARLY"},
  ["M4-4"]={"beef_bell","BEEF"},
- ["M4-10"]={"saddle_basic","RIDE"}
+ ["M4-10"]={"saddle_basic","RIDE"},
+ ["17"]={"healingsalve","HP"}
 }
 local qi=qoLIcons[c.num]
 if qi then
@@ -128,17 +281,12 @@ if qi then
   bg:SetPosition(-558,y);bg:ScaleToSize(48,48);bg:SetClickable(false)
   return bg
  end)
- local art=pc(function()
-  local tex=qi[1]..".tex"
-  local atlas=GetInventoryItemAtlas(tex)
-  if not atlas then return nil end
-  local im=r:AddChild(Image(atlas,tex));rw[#rw+1]=im
-  im:SetPosition(-558,y);im:ScaleToSize(40,40);im:SetClickable(false)
-  return im
- end)
- if not art then
-  local t=mkText(r,-558,y,15,qi[2],48,false,{.96,.92,.82,1},CHATFONT)
-  t:SetClickable(false);rw[#rw+1]=t
+ local holder=r:AddChild(Widget("QoLIcon"));rw[#rw+1]=holder
+ holder:SetPosition(-558,y);holder:SetClickable(false)
+ local bind=rawget(_G,"MQ4_ICON_BIND")
+ local ok=bind and pcall(bind,holder,qi[1],0,0,40,qi[2])
+ if not ok then
+  local t=holder:AddChild(Text(CHATFONT,15,qi[2]));t:SetClickable(false)
  end
  rw[#rw+1]=mkText(r,-265,y,25,title,530,true,{.96,.92,.82,1},CHATFONT)
 else
@@ -193,12 +341,10 @@ if slot then
 local ok,b=pcall(function() return w:AddChild(I('images/hud.xml','equip_slot.tex')) end)
 if ok and b then b:SetPosition(x,y,0);b:ScaleToSize(size+12,size+12);b:SetClickable(false) end
 end
-local im=w:AddChild(I('images/ui.xml','white.tex'));im:SetPosition(x,y,0);im:SetClickable(false);im:Hide()
-local function set(n)
-if not n then im:Hide();return end
-local ok=pcall(function() local tex=n..'.tex';local get=rawget(_G,'GetInventoryItemAtlas');local atlas=get and get(tex) or 'images/inventoryimages.xml';im:SetTexture(atlas,tex);im:ScaleToSize(size,size);im:Show() end)
-if not ok then im:Hide() end
-end
+local bind=rawget(_G,"MQ4_ICON_BIND")
+if bind then return bind(w,prefab,x,y,size) end
+local t=text(w,15,'');t:SetPosition(x,y,0)
+local function set(n) t:SetString(n and n:sub(1,4):upper() or '') end
 set(prefab)
 return set
 end
@@ -607,20 +753,20 @@ local function launch()
   p._mq178r=nil
  end
  if p and p._mq178_requests then for k,v in pairs(p._mq178_requests) do p._mq178_requests[k]=v+1 end end
- Networking_SystemMessage("QoL 1.7.8 R10: stable farming")
+ Networking_SystemMessage("QoL 1.7.8 R11: icons + HP Bars")
  TheSim:SetPersistentString("mq4_pack",s,false,function()
   local ok,err=pcall(function() rawset(_G,"MW_CSS_OPENING",false);f()("menu") end)
   if not ok then Networking_SystemMessage(tostring(err)) end
  end)
  
 end
-TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./da4bf83acecde37ccc50ba4713a260a0fe90bffe/client_qol_v178_icons_r9.lua",function(a,b)
+TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./7fc993a0dcb3ef68039a4bf5de3533229e6cf59e/client_qol_v178_icons_r11.lua",function(a,b)
  if a and b then
   local m,e=loadstring(a);if not m then Networking_SystemMessage(tostring(e));return end
   TheSim:SetPersistentString("mq6_pack",a,false,function()
-   TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./418b6eb724346ae9ff69214c8cb00311982143ee/farm_warly_stable_r10.lua",function(c,d)
+   TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./d2d8f1de480e795954d733bda79982b2593a7d22/farm_warly_icons_r11.lua",function(c,d)
     if c and d then local m,e=loadstring(c);if not m then Networking_SystemMessage(tostring(e));return end;TheSim:SetPersistentString("mq7_pack",c,false,function()
-     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./709c47da09c378b13fba8eea770765201076ac15/farm_plant_stable_r10.lua",function(g,h)
+     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./22d9587ae8562d41db1b9eaad8d15aff76a86dfe/farm_plant_icons_r11.lua",function(g,h)
       if not g or not h then Networking_SystemMessage("Smart planting download failed");launch();return end
       local m,e=loadstring(g);if not m then Networking_SystemMessage(tostring(e));return end
       TheSim:SetPersistentString("mq7_plant",g,false,launch)
