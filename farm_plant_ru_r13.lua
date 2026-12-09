@@ -424,18 +424,18 @@ clear()
 if k=='farm' then Q.farmmode=0;Q.smartplan=nil;Q.preview=nil elseif k=='crop' then Q.preview=nil end
 if not on then say(k..' off');return end
 if k=='farm' then
-local w=panel(225,120);local t=text(w,'Обычные семена',0,-48,19)
+local w=panel(225,120);local t=text(w,'Готово к запуску',45,-52,17)
 local mode=0;local modes={'Стоп','Уход','Урожай','Посадка','Умная посадка','Полив'}
 local choice=1
 -- Ordinary seeds never enter the nutrient-combination solver.
 local choices={{3,'Обычные семена',false,'seeds','seeds'},{4,'Умная посадка',false,'gardeneerhat'},{4,'Схема 4+4',true,'potato_seeds'},{3,'Один вид',false,'garlic_seeds'},{1,'Уход',false,'gardeneerhat'},{2,'Урожай',false,'pumpkin'},{5,'Полив',false,'wateringcan'}}
-local heading=text(w,'Обычные семена',0,-29,18)
+local heading=text(w,'Обычные семена',45,-31,18)
 local sizechoice=1;local sizes={4,2,1};local scope=4;Q.smartscope=4
 local pending,seedname,plan,manualtile,search,worktiles,searchkey;local attempts,watered={},{};local planted=0;local returnnext=0
 local b,set=button(w,'seeds',0,0,function() end)
 local go=button(w,'farm_hoe',0,58,function() end)
 local sizebtn=button(w,'farm_plow_item',-58,0,function() end)
-local sizetext=text(w,'4',-58,-28,18)
+local sizetext=text(w,'4 тайла',-58,-32,15)
 local gotext=text(w,'ПУСК',0,84,16)
 local function reset()
 pending=nil;attempts={};watered={};seedname=nil;plan=nil;search=nil;searchkey=nil;manualtile=nil;worktiles=nil;planted=0;returnnext=0;Q.smartplan=nil;Q.preview=nil
@@ -448,7 +448,7 @@ end
 local function selectmode()
 local o=choices[choice];scope=sizes[sizechoice];Q.smartscope=scope;Q.smartpair=o[3];Q.preview=nil
 heading:SetString(o[2]);t:SetString('Готово к запуску')
-set(o[4]);sizetext:SetString(tostring(scope));gotext:SetString('ПУСК');gotext:SetColour(.55,1,.48,1)
+set(o[4]);sizetext:SetString(scope==1 and '1 тайл' or scope..' тайла');gotext:SetString('ПУСК');gotext:SetColour(.55,1,.48,1);Q.smartmode=o[1];Q.randomseeds=o[5]=='seeds'
 end
 b:SetOnClick(function()
 if editing() then return end
@@ -741,14 +741,16 @@ end
 local best,dist
 local permitted={};for _,q in ipairs(worktiles or {}) do permitted[q.id]=true end
 for _,e in ipairs(near) do
+if e:IsValid() then
 local ex,ey,ez=e.Transform:GetWorldPosition();local tx,tz=TheWorld.Map:GetTileCoordsAtPoint(ex,ey,ez)
-if e:IsValid() and permitted[tx..','..tz] and allowed(e.GUID,now) then
+if permitted[tx..','..tz] and allowed(e.GUID,now) then
 local act
 if (mode==1 and e:HasTag('tendable_farmplant')) or (mode==2 and harvestable(e)) then
 local a=pc:GetActionButtonAction(e)
 if a and a.target==e and ((mode==1 and a.action==ACTIONS.INTERACT_WITH) or (mode==2 and (a.action==ACTIONS.PICK or a.action==ACTIONS.HARVEST))) then act=a end
 end
 if act then local d=p:GetDistanceSqToInst(e);if not dist or d<dist then best,dist=act,d end end
+end
 end
 end
 if not best then t:SetString(modes[mode+1]..': ожидание');return end
@@ -766,6 +768,9 @@ local s=TheWorld.state.season;local sel=selected();local n=sel and sel.prefab:ma
 local plan=Q.smartplan
 local x,y,z=p.Transform:GetWorldPosition();if TheWorld.Map:GetTileAtPoint(x,y,z)~=WORLD_TILES.FARMING_SOIL and not d then show(w,false);return end
 if plan then local tx,tz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);if not plan.tiles[tostring(tx)..','..tostring(tz)] or plan.season~=s then plan=nil elseif plan.completedstamp and plan.completedstamp~=plotstamp(x,z) then Q.smartplan=nil;plan=nil end end
+if not plan and ((sel and sel.prefab=='seeds') or (Q.randomseeds and Q.farmmode==3)) then
+ set('seeds');t:SetString('Обычные семена');u:SetString('Вид растения неизвестен');u:SetColour(.98,.91,.77,1);v:SetString('Посадка без подбора комбинаций');show(w,true);return
+end
 local why
 if not plan then
 local x,y,z=p.Transform:GetWorldPosition();local tx,tz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);local key=tx..','..tz..':'..s..':'..(Q.smartscope or 4)..':'..tostring(Q.smartpair)..':'..plotstamp(x,z)
