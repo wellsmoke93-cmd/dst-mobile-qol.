@@ -2,7 +2,7 @@
 return function(k,on)
 local p=assert(ThePlayer,'Enter world first')
 local Q=p._mq8
-if Q and Q.version~='1.7.9' then
+if Q and (Q.version~='1.7.9' or not Q.task) then
  if Q.task then Q.task:Cancel() end
  if Q.root then Q.root:Kill() end
  p._mq8=nil;Q=nil
@@ -248,13 +248,12 @@ local function speed(pc,i)
 end
 local crops=require('prefabs/farm_plant_defs').PLANT_DEFS
 local fertdefs=require('prefabs/fertilizer_nutrient_defs').FERTILIZER_DEFS
-local food={dragonpie=40,perogies=40,fishsticks=40,waffles=60,trailmix=30,
- potato_cooked=20,tomato_cooked=20,watermelonicle=3,bananapop=20,
- mashedpotatoes=20,guacamole=20,honeynuggets=20,honeyham=30,
- butterflymuffin=20,jammypreserves=3,fruitmedley=20,
- jellybean=2}
--- Restrict to instant positive healing; Warly/Wormwood have special rules.
-food.jellybean=nil;food.watermelonicle=nil;food.jammypreserves=nil
+local food={potato_cooked=TUNING.HEALING_MED,tomato_cooked=TUNING.HEALING_MED}
+local allowedfood={dragonpie=true,perogies=true,fishsticks=true,waffles=true,trailmix=true,bananapop=true,mashedpotatoes=true,guacamole=true,honeynuggets=true,honeyham=true,butterflymuffin=true,fruitmedley=true,asparagussoup=true,fishtacos=true,frogglebunwich=true}
+for _,recipes in pairs(require('cooking').recipes or {}) do
+ for n,r in pairs(recipes) do if allowedfood[n] and type(r.health)=='number' and r.health>0 then food[n]=r.health end end
+end
+-- Instant positive healing only; Warly/Wormwood have special rules.
 local function heal(pc,i)
  if not Q.enabled.heal or not idle(pc,i) then return false end
  local h=p.replica.health;if not h or h:IsDead() then return false end
@@ -296,7 +295,7 @@ end
 local function fishing(pc,i,S)
  local rod=hand(i)
  if not rod or not rod.replica.fishingrod then
-  if not idle(pc,i) then return end
+  if not idle(pc,i) or TheWorld.state.isnight then return end
   local r=find('fishingrod');if not r then finish('FISH: need pond rod');return end
   equip(i,r);return
  end
@@ -314,7 +313,7 @@ local function fishing(pc,i,S)
   else setstatus('FISH: waiting for bite') end
   return
  end
- if not idle(pc,i) then return end
+ if not idle(pc,i) or TheWorld.state.isnight then return end
  if S.pond and not S.pond:IsValid() then finish('FISH: pond disappeared');return end
  local pond=S.pond or near(5,{'fishable'},function(e) return e.prefab=='pond' or e.prefab=='pond_mos' or e.prefab=='pond_cave' end)
  if not pond or p:GetDistanceSqToInst(pond)>36 then finish('FISH: stand near a pond');return end
@@ -400,6 +399,12 @@ local function forest(pc,i,S)
    if stump then await('FOREST: dig stump',function() return not t.e:IsValid() end,nil,7) end
   else finish('FOREST: work action unavailable') end
   return
+ end
+ -- Pick up freshly dropped logs/seeds within the cleared tree area before replant.
+ local loot=near(2.5,nil,function(e) return (e.prefab=='log' or e.prefab=='twigs' or e.prefab==t.seed) and e:HasTag('_inventoryitem') end,t.x,t.z)
+ if loot then
+  local n=loot.prefab;local c=count(n)
+  if buttonaction(pc,loot,ACTIONS.PICKUP) then await('FOREST: collect '..n,function() return count(n)>c or not loot:IsValid() end,nil,6);return end
  end
  local seed=find(t.seed)
  if not seed then
@@ -493,7 +498,7 @@ Q.task=p:DoPeriodicTask(.15,function()
   if heal(pc,i) then return end
   if danger() then if Q.job then setstatus('Paused: combat') end;return end
   if Q.job then
-   if TheWorld.state.isnight then setstatus('Paused: night');return end
+   if TheWorld.state.isnight and Q.job~='fishing' then setstatus('Paused: night');return end
    handlers[Q.job](pc,i,Q.state)
   else speed(pc,i) end
  end)
