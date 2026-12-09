@@ -345,7 +345,7 @@ return function(key,on)
     end
     if rod:HasHookedFish() then
      if S.phase~="reel" then
-      S.phase="reel";S.reelsent=nil;S.reelretry=nil
+      S.phase="reel";S.reelsent=nil;S.reelretry=nil;S.hooksent=nil
       trace("Hook confirmed")
      end
      if not S.reelsent then
@@ -354,6 +354,11 @@ return function(key,on)
      elseif now-S.reelsent>.8 and not S.reelretry then
       if reel(pc,h,target,not S.reelmouse) then S.reelretry=true;trace("Reel retry") end
      end
+     return
+    end
+    if S.phase=="reel" or S.phase=="landed" then
+     if anim("fish_catch") then S.collect=S.collect or now+12;S.phase="landed";status("Catch animation")
+     else status("Waiting catch ACK") end
      return
     end
     local nibble=p:HasTag("nibble") or (p.sg and p.sg:HasStateTag("nibble"))
@@ -374,10 +379,6 @@ return function(key,on)
      S.hooksent=nil;S.hookmouse=not S.hookmouse;S.phase=nil
      S.missed=(S.missed or 0)+1;trace("Missed bite "..S.missed)
     end
-    if S.phase=="reel" then
-     -- Hooked flag can clear a frame before caught flag arrives.
-     status("Waiting catch ACK");return
-    end
     local elapsed=math.floor(now-(S.line or now))
     status(elapsed>=50 and "No bite >50s" or ("Waiting bite "..elapsed.."s"))
     return
@@ -386,6 +387,8 @@ return function(key,on)
    if S.line then
     if S.phase=="reel" or S.phase=="landed" then
      S.collect=S.collect or now+12
+    elseif S.phase=="hook" then
+     S.hookmouse=not S.hookmouse;S.missed=(S.missed or 0)+1;trace("Hook not confirmed; switching route")
     end
     S.line=nil;S.hooksent=nil;S.reelsent=nil;S.phase=nil
    end
