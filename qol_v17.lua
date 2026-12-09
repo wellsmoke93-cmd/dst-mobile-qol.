@@ -1,4 +1,4 @@
--- DST Mobile QoL 4: bootstrap v1.7.8 (21 commands with native item icons R9)
+-- DST Mobile QoL 4: bootstrap v1.7.8 (21 commands with stabilized gardening R10)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 local s=[====[
 return function(k,on)
@@ -584,7 +584,12 @@ local function launch()
    q.raritymarks=nil
   end
   clean(p._mq7,"memory","_mq4farmmemory")
-  if p._mq7 then p._mq7.memoryenabled=false end
+  -- Replace old running gardening closures only on explicit reload.
+  for _,k in ipairs({"till","farm","crop"}) do clean(p._mq7,k,"_mq4farm"..k) end
+  if p._mq7 then
+   p._mq7.memoryenabled=false;p._mq7.tilling=false;p._mq7.farmmode=0
+   p._mq7.smartplan=nil;p._mq7.preview=nil
+  end
  end
  if p and p._mqabi_retreat then
   local v=p._mqabi_retreat;v.active=false
@@ -602,7 +607,7 @@ local function launch()
   p._mq178r=nil
  end
  if p and p._mq178_requests then for k,v in pairs(p._mq178_requests) do p._mq178_requests[k]=v+1 end end
- Networking_SystemMessage("QoL 1.7.8 R9: new icons")
+ Networking_SystemMessage("QoL 1.7.8 R10: stable farming")
  TheSim:SetPersistentString("mq4_pack",s,false,function()
   local ok,err=pcall(function() rawset(_G,"MW_CSS_OPENING",false);f()("menu") end)
   if not ok then Networking_SystemMessage(tostring(err)) end
@@ -613,9 +618,9 @@ TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile
  if a and b then
   local m,e=loadstring(a);if not m then Networking_SystemMessage(tostring(e));return end
   TheSim:SetPersistentString("mq6_pack",a,false,function()
-   TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./b88c1fbb5305eb16ed28494fa0e06a45917cb7cc/farm_warly_icons_r9.lua",function(c,d)
+   TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./418b6eb724346ae9ff69214c8cb00311982143ee/farm_warly_stable_r10.lua",function(c,d)
     if c and d then local m,e=loadstring(c);if not m then Networking_SystemMessage(tostring(e));return end;TheSim:SetPersistentString("mq7_pack",c,false,function()
-     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./fa0b8f5685362fc62c38cbaa7d080fd4a533f66d/farm_plant_icons_r9.lua",function(g,h)
+     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./709c47da09c378b13fba8eea770765201076ac15/farm_plant_stable_r10.lua",function(g,h)
       if not g or not h then Networking_SystemMessage("Smart planting download failed");launch();return end
       local m,e=loadstring(g);if not m then Networking_SystemMessage(tostring(e));return end
       TheSim:SetPersistentString("mq7_plant",g,false,launch)
