@@ -492,7 +492,7 @@ TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile
       if not g or not h then Networking_SystemMessage("Smart planting download failed");launch();return end
       local m,e=loadstring(g);if not m then Networking_SystemMessage(tostring(e));return end
       TheSim:SetPersistentString("mq7_plant",g,false,function()
-      TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./35fc2746085c9d726c68e5420cf227147a8a2f14/automation_local_v179.lua",function(j,l)
+      TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./410f967ab161a7875298534988aecc6dbdef996b/automation_local_v179.lua",function(j,l)
        if not j or not l then Networking_SystemMessage("Automation download failed");launch();return end
        local m,e=loadstring(j);if not m then Networking_SystemMessage("Automation syntax: "..tostring(e));launch();return end
        TheSim:SetPersistentString("mq8_auto179",j,false,launch)
