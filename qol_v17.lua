@@ -1,4 +1,4 @@
--- DST Mobile QoL 4: bootstrap v1.7.9 (Local automation)
+-- DST Mobile QoL 4: bootstrap v1.7.10 (Local automation repair)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 local s=[====[
 return function(k,on)
@@ -60,8 +60,8 @@ local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring
 return
 end
 if ({autopanel=true,speed=true,fishing=true,bird=true,forest=true,fertilize=true,heal=true})[k] then
-TheSim:GetPersistentString("mq8_auto179",function(ok,t)
-local a,e=pcall(function() assert(ok and t,"Auto QoL: reopen v1.7.9");assert(loadstring(t))()(k,on) end)
+TheSim:GetPersistentString("mq8_auto1710",function(ok,t)
+local a,e=pcall(function() assert(ok and t,"Auto QoL: reopen v1.7.10");assert(loadstring(t))()(k,on) end)
 if not a then Networking_SystemMessage(tostring(e)) end
 end);return
 end
@@ -492,10 +492,18 @@ TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile
       if not g or not h then Networking_SystemMessage("Smart planting download failed");launch();return end
       local m,e=loadstring(g);if not m then Networking_SystemMessage(tostring(e));return end
       TheSim:SetPersistentString("mq7_plant",g,false,function()
-      TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./e48dc58286e84bff28c860409f9eb4115fc5cf47/automation_local_v179_final.lua",function(j,l)
+      TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./57066b4e1f55aacf7281bfb48d646fabf6feb22a/automation_local_v1710.lua",function(j,l)
        if not j or not l then Networking_SystemMessage("Automation download failed");launch();return end
        local m,e=loadstring(j);if not m then Networking_SystemMessage("Automation syntax: "..tostring(e));launch();return end
-       TheSim:SetPersistentString("mq8_auto179",j,false,launch)
+       TheSim:SetPersistentString("mq8_auto1710",j,false,function()
+        local p=ThePlayer;local q=p and p._mq8
+        if q then
+         if q.task then q.task:Cancel() end
+         if q.root then q.root:Kill() end
+         p._mq8=nil;p._mq4auto=nil
+        end
+        launch()
+       end)
       end,"GET")
      end)
      end,"GET")
