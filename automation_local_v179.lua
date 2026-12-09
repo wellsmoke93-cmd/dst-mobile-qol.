@@ -431,6 +431,27 @@ local function fertilize(pc,i,S)
  if S.used>=12 then finish('FERT: 12 applications; run again if needed');return end
  local map=TheWorld.Map
  local x,y,z=p.Transform:GetWorldPosition()
+ if not S.mode then
+  S.mode=map:GetTileAtPoint(x,y,z)==WORLD_TILES.FARMING_SOIL and 'soil' or 'plants'
+  S.x,S.z=x,z
+ end
+ if S.mode=='plants' then
+  if (x-S.x)^2+(z-S.z)^2>100 then finish('FERT: left plant area');return end
+  local plants={grass=true,berrybush=true,berrybush2=true,berrybush_juicy=true}
+  local e=near(6,{'barren'},function(q) return plants[q.prefab] and not q:HasTag('withered') end,S.x,S.z)
+  if not e then finish('FERT: no barren grass or berry bushes');return end
+  local cheap={spoiled_food=1,poop=2,guano=3,compost=4,fertilizer=5}
+  local candidates={}
+  for _,item in ipairs(items()) do if cheap[item.prefab] and item:HasTag('fertilizer') then candidates[#candidates+1]=item end end
+  table.sort(candidates,function(a,b) return cheap[a.prefab]<cheap[b.prefab] end)
+  for _,item in ipairs(candidates) do
+   if useaction(pc,item,e,ACTIONS.FERTILIZE) then
+    await('FERT: '..e.prefab,function() return e:IsValid() and not e:HasTag('barren') end,function() S.used=S.used+1 end,7)
+    return
+   end
+  end
+  finish('FERT: no suitable plant fertilizer');return
+ end
  if not S.tiles then
   local tx,tz=map:GetTileCoordsAtPoint(x,y,z)
   if map:GetTileAtPoint(x,y,z)~=WORLD_TILES.FARMING_SOIL then finish('FERT: stand on farm soil');return end
