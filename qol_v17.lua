@@ -1,4 +1,4 @@
--- DST Mobile QoL 4: bootstrap v1.7.5 (Locked L layouts)
+-- DST Mobile QoL 4: bootstrap v1.7.7 (Outer-mound matching)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 local s=[====[
 return function(k,on)
@@ -481,7 +481,7 @@ TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile
   TheSim:SetPersistentString("mq6_pack",a,false,function()
    TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./ce6b0d2b475db734c55e183faf1b022a8b53b715/farm_warly_v17.lua",function(c,d)
     if c and d then local m,e=loadstring(c);if not m then Networking_SystemMessage(tostring(e));return end;TheSim:SetPersistentString("mq7_pack",c,false,function()
-     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./03ed0854e04f9cfea8b390b009be8517c43cc60d/farm_plant_v175.lua",function(g,h)
+     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./f6c2d4221537551b141066dbb22a71026d068c75/farm_plant_v177.lua",function(g,h)
       if not g or not h then Networking_SystemMessage("Smart planting download failed");launch();return end
       local m,e=loadstring(g);if not m then Networking_SystemMessage(tostring(e));return end
       TheSim:SetPersistentString("mq7_plant",g,false,launch)
