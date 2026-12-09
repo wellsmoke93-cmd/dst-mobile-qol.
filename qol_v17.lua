@@ -1,4 +1,4 @@
--- DST Mobile QoL 4: bootstrap v1.7.8 (21 commands, resilient icons and HP Bars R11)
+-- DST Mobile QoL 4: bootstrap v1.7.8 (21 commands, icon atlas recovery and animated HP Bars R12)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 -- Presentation helpers only: no server-side health or gameplay changes.
 local function installPresentation(p)
@@ -23,22 +23,40 @@ local function installPresentation(p)
  cookpot="POT",cookbook="BOOK",meatballs="FOOD",portablecookpot_item="CHEF",beef_bell="BEEF",saddle_basic="RIDE"}
  local cache={}
  local function atlas(n)
-  if cache[n]~=nil then return cache[n] or nil end
+  local cached=cache[n]
+  if cached and cached.path then return cached.path,cached.tex end
+  if cached and GetTime()<cached.retry then return nil end
   local tex=n..".tex";local list,seen={},{}
-  local function add(a) if type(a)=="string" and not seen[a] then seen[a]=true;list[#list+1]=a end end
-  if type(GetInventoryItemAtlas)=="function" then local ok,a=pcall(GetInventoryItemAtlas,tex);if ok then add(a) end end
-  for _,a in ipairs({"images/inventoryimages.xml","images/inventoryimages1.xml","images/inventoryimages2.xml","images/inventoryimages3.xml","images/inventoryimages4.xml"}) do add(a) end
+  local function add(a,t)
+   t=t or tex
+   if type(a)=="string" and type(t)=="string" then
+    local key=a.."|"..t
+    if not seen[key] then seen[key]=true;list[#list+1]={a,t} end
+   end
+  end
+  if type(GetInventoryItemAtlas)=="function" then
+   local ok,a=pcall(GetInventoryItemAtlas,tex,true);if ok then add(a) end
+   local ok2,a2=pcall(GetInventoryItemAtlas,tex);if ok2 then add(a2) end
+  end
+  local recipe=(rawget(_G,"AllRecipes") or {})[n]
+  if recipe then
+   pcall(function() add(recipe:GetAtlas(),recipe:GetImage()) end)
+   add(recipe.atlas,recipe.image)
+  end
+  for _,a in ipairs({"images/inventoryimages.xml","images/inventoryimages1.xml","images/inventoryimages2.xml","images/inventoryimages3.xml","images/inventoryimages4.xml","images/inventoryimages5.xml"}) do add(a) end
   if TheSim.AtlasContains then
-   for _,a in ipairs(list) do
-    local ok,v=pcall(function() return TheSim:AtlasContains(a,tex) end)
-    if ok and v==true then cache[n]=a;return a end
+   for _,pair in ipairs(list) do
+    local a,t=pair[1],pair[2]
+    local ok,v=pcall(function() return TheSim:AtlasContains(a,t) end)
+    if ok and v then cache[n]={path=a,tex=t};return a,t end
     if type(resolvefilepath)=="function" then
      local good,path=pcall(resolvefilepath,a)
-     if good and path then local yes,has=pcall(function() return TheSim:AtlasContains(path,tex) end);if yes and has==true then cache[n]=a;return a end end
+     if good and path then local yes,has=pcall(function() return TheSim:AtlasContains(path,t) end);if yes and has then cache[n]={path=a,tex=t};return a,t end end
     end
    end
   end
-  cache[n]=false;return nil
+  -- Mobile atlases may become available after prefab or HUD loading.
+  cache[n]={retry=GetTime()+10};return nil
  end
  local function bind(parent,n,x,y,size,tag)
   local im=parent:AddChild(I());im:SetPosition(x,y,0);im:SetClickable(false);im:Hide()
@@ -48,9 +66,9 @@ local function installPresentation(p)
    im:Hide();t:Hide();if not v then return end
    local names={v};for _,a in ipairs(alternatives[v] or {}) do names[#names+1]=a end
    for _,a in ipairs(names) do
-    local path=atlas(a)
+    local path,tex=atlas(a)
     if path then
-     local ok=pcall(function() im:SetTexture(path,a..".tex");im:ScaleToSize(size,size);im:Show() end)
+     local ok=pcall(function() im:SetTexture(path,tex);im:SetPosition(x,y,0);im:ScaleToSize(size,size);im:Show() end)
      if ok then return end
     end
    end
@@ -86,6 +104,7 @@ local function installPresentation(p)
   if b._mqstyle and alive(b._mqstyle.root) then return b._mqstyle end
   local o={};o.root=b:AddChild(W("MQ4HPStyle"));o.root:SetClickable(false);b._mqstyle=o
   o.edge=box(o.root,.07,.05,.04,1);o.bg=box(o.root,.12,.08,.07,.94)
+  b:SetClickable(false)
   o.trail=box(o.root,1,.60,.17,.92);o.fill=box(o.root,.8,.2,.1,1)
   o.highlight=box(o.root,1,1,1,.18);o.flash=box(o.root,1,1,1,0)
   o.shadow=o.root:AddChild(T(TALKINGFONT or NUMBERFONT,20,""));o.shadow:SetColour(.03,.02,.02,1);o.shadow:SetClickable(false)
@@ -95,10 +114,20 @@ local function installPresentation(p)
  end
  local function draw(R,dt)
   dt=math.min(.1,math.max(0,tonumber(dt) or .033))
+  local controls=p.HUD and p.HUD.controls
+  local origin=controls and controls:GetWorldPosition();local scale=controls and controls:GetScale().x
   for id,b in pairs(R.B or {}) do
    local d=p._hd and p._hd[id];local e=R.E and R.E[id]
    if alive(b) and d and d[1] and d[1]>0 and d[2] and d[3] and d[3]>0 and e and e:IsValid() then
     local o=skin(b);local goal=clamp(d[2]/d[3])
+    if origin and scale and math.abs(scale)>.001 then
+     local x,y,z=e.Transform:GetWorldPosition();local h=3
+     if e:HasTag("epic") and e.GetPhysicsRadius then
+      local ok,r=pcall(e.GetPhysicsRadius,e,0);if ok and type(r)=="number" then h=math.max(3,math.min(5.5,2.1+r)) end
+     end
+     local sx,sy=TheSim:GetScreenPos(x,y+h,z)
+     if sx and sy then b:SetPosition((sx-origin.x)/scale,(sy-origin.y)/scale,0) end
+    end
     if not o.hp then o.hp=goal;o.tail=goal;o.goal=goal;o.flashleft=0 end
     if goal<o.goal then o.tail=math.max(o.tail,o.hp,o.goal);o.hold=GetTime()+.28;o.flashleft=.23;o.healing=false
     elseif goal>o.goal then o.flashleft=.24;o.healing=true;o.tail=goal end
@@ -115,7 +144,10 @@ local function installPresentation(p)
      if goal>.5 then local t=(goal-.5)*2;red,green,blue=lerp(.98,.29,t),lerp(.75,.78,t),.20
      else local t=goal*2;red,green,blue=.98,lerp(.13,.75,t),.16 end
     end
-    if d[1]==5 then o.edge:SetTint(.69,.19,.12,1)
+    if goal<=.25 and d[1]>=4 then
+     local pulse=.75+.25*math.sin(GetTime()*7)
+     o.edge:SetTint(.86,.12+.12*pulse,.08,1)
+    elseif d[1]==5 then o.edge:SetTint(.69,.19,.12,1)
     elseif boss then o.edge:SetTint(.68,.48,.21,1)
     else o.edge:SetTint(.11,.08,.06,1) end
     rect(o.edge,width+4,height+4);rect(o.bg,width,height)
@@ -138,6 +170,8 @@ local function installPresentation(p)
   if R._mqhpfailed==base then return end
   local wrapper=function(self,dt)
    base(self,dt)
+   -- Base positions are calculated with an old HUD origin/scale. Refresh them
+   -- using the current layout after screen rotation or HUD scaling.
    local ok,err=pcall(draw,R,dt)
    if not ok then
     R._mqhpfailed=base
@@ -753,7 +787,7 @@ local function launch()
   p._mq178r=nil
  end
  if p and p._mq178_requests then for k,v in pairs(p._mq178_requests) do p._mq178_requests[k]=v+1 end end
- Networking_SystemMessage("QoL 1.7.8 R11: icons + HP Bars")
+ Networking_SystemMessage("QoL 1.7.8 R12: icons + animated HP Bars")
  TheSim:SetPersistentString("mq4_pack",s,false,function()
   local ok,err=pcall(function() rawset(_G,"MW_CSS_OPENING",false);f()("menu") end)
   if not ok then Networking_SystemMessage(tostring(err)) end
