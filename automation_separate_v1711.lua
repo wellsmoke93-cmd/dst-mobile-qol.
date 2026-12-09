@@ -240,14 +240,15 @@ if k=='speed' then
  local lamps={torch=true,lantern=true,lighter=true,nightstick=true,thurible=true}
  step=function(pc,i,d)
   if busyjob() or farmactive() then status('Other task');return end
-  if pc:IsBusy() or pc:IsDoingOrWorking() or combat() or i:GetActiveItem() then return end
+  if pc:IsBusy() or pc:IsDoingOrWorking() or combat() or i:GetActiveItem() then status('Hands busy / combat');return end
   local h=hand(i);local a=p:GetBufferedAction()
   if a and a.action~=ACTIONS.WALKTO then return end
   if moving(pc) then
    d.stopped=nil
    if h and fast[h.prefab] then status('Running');return end
    if d.swapped and GetTime()>(d.grace or 0) then d.manual=true;d.swapped=nil;d.old=nil end
-   if d.manual or (h and lamps[h.prefab]) or TheWorld.state.isnight then return end
+   if d.manual then status('Manual equip');return end
+   if (h and lamps[h.prefab]) or TheWorld.state.isnight then status('Keep light');return end
    local e=find('cane') or find('orangestaff')
    if not e then status('Need cane');return end
    if d.swapped then return end
@@ -317,7 +318,7 @@ elseif k=='fishing' then
   end
   if i:IsFull() then stop('Inventory full');return end
   if TheWorld.state.isnight then status('Night');return end
-  local pond=d.pond or near(6,function(e) return e:HasTag('fishable') end)
+  local pond=d.pond or near(6,function(e) return e:HasTag('fishable') and (e.prefab=='pond' or e.prefab=='pond_mos' or e.prefab=='pond_cave') end)
   if not pond or not pond:IsValid() or p:GetDistanceSqToInst(pond)>49 then stop('Stand near pond');return end
   d.pond=pond
   if scene(pc,rod,pond,ACTIONS.FISH) then wait('Casting',function() return rod:IsValid() and r:GetTarget()==pond end,nil,8)
@@ -367,12 +368,12 @@ elseif k=='forest' then
  step=function(pc,i,d)
   if not idle(pc,i) then return end
   if i:IsFull() then stop('Inventory full');return end
-  if not d.x then d.x,_,d.z=p.Transform:GetWorldPosition();d.done=0 end
+  if not d.x then local a,_,c=p.Transform:GetWorldPosition();d.x,d.z=a,c;d.done=0;d.visited={} end
   local x,_,z=p.Transform:GetWorldPosition()
   if (x-d.x)^2+(z-d.z)^2>121 then stop('Left forest area');return end
   if d.done>=12 then stop('12 trees done');return end
   if not d.t then
-   local e=near(7,tree,d.x,d.z)
+   local e=near(7,function(q) if not tree(q) then return false end;local a,_,c=q.Transform:GetWorldPosition();return not d.visited[string.format('%.1f,%.1f',a,c)] end,d.x,d.z)
    if not e then stop('No trees nearby');return end
    local a,_,c=e.Transform:GetWorldPosition();d.t={e=e,x=a,z=c,seed=seedof(e),hits=0}
   end
@@ -395,7 +396,7 @@ elseif k=='forest' then
   local seed=find(t.seed)
   if not seed then stop('Need '..t.seed);return end
   local check=confirmitem(seed)
-  if deploy(pc,seed,t.x,t.z) then wait('Replant',check,function() d.t=nil;d.done=d.done+1 end,8)
+  if deploy(pc,seed,t.x,t.z) then wait('Replant',check,function() d.visited[string.format('%.1f,%.1f',t.x,t.z)]=true;d.t=nil;d.done=d.done+1 end,8)
   else stop('Replant blocked') end
  end
 elseif k=='fertilize' then
