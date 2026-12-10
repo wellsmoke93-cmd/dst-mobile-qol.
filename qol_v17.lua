@@ -1,10 +1,22 @@
--- DST Mobile QoL 4: bootstrap v1.7.8 (22 commands, Smart Kitchen R16)
+-- DST Mobile QoL 4: bootstrap v1.7.8 (22 commands, Rose & Plum UI and Multi Kitchen R17)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 -- Presentation helpers only: no server-side health or gameplay changes.
 local function installPresentation(p)
  local W=require("widgets/widget")
  local I=require("widgets/image")
  local T=require("widgets/text")
+ -- Shared visual system. Only noninteractive native images, no external textures.
+ local function themeCard(parent,x,y,w,h)
+  local function layer(dx,dy,ww,hh,r,g,b,a)
+   local q=parent:AddChild(I("images/global.xml","square.tex"))
+   q:SetPosition(x+dx,y+dy,0);q:ScaleToSize(ww,hh);q:SetTint(r,g,b,a);q:SetClickable(false);return q
+  end
+  layer(0,-3,w+4,h+4,.055,.035,.065,.65)
+  layer(0,0,w,h,.45,.29,.43,.90)
+  layer(0,0,w-3,h-3,.17,.105,.19,.95)
+  layer(0,h/2-2,w-5,3,.84,.57,.72,1)
+ end
+ rawset(_G,"MQ4_THEME_CARD",themeCard)
  local alternatives={
   cane={"orangestaff","walking_stick"},perogies={"dragonpie","healingsalve"},
   deerclops_eyeball={"horn","spear"},jellybeans={"honey","spice_garlic"},
@@ -60,8 +72,8 @@ local function installPresentation(p)
  end
  local function bind(parent,n,x,y,size,tag)
   local im=parent:AddChild(I());im:SetPosition(x,y,0);im:SetClickable(false);im:Hide()
-  local t=parent:AddChild(T(NUMBERFONT or TALKINGFONT,math.max(11,math.min(19,size*.39)),""))
-  t:SetPosition(x,y,0);t:SetClickable(false);t:SetColour(.98,.91,.72,1);t:Hide()
+  local t=parent:AddChild(T(CHATFONT or NUMBERFONT,math.max(13,math.min(21,size*.43)),""))
+  t:SetPosition(x,y,0);t:SetClickable(false);t:SetColour(.99,.88,.95,1);t:Hide()
   local function set(v)
    im:Hide();t:Hide();if not v then return end
    local names={v};for _,a in ipairs(alternatives[v] or {}) do names[#names+1]=a end
@@ -103,7 +115,7 @@ local function installPresentation(p)
  local function skin(b)
   if b._mqstyle and alive(b._mqstyle.root) then return b._mqstyle end
   local o={};o.root=b:AddChild(W("MQ4HPStyle"));o.root:SetClickable(false);b._mqstyle=o
-  o.edge=box(o.root,.07,.05,.04,1);o.bg=box(o.root,.12,.08,.07,.94)
+  o.edge=box(o.root,.15,.08,.17,1);o.bg=box(o.root,.21,.12,.23,.94)
   b:SetClickable(false)
   o.trail=box(o.root,1,.60,.17,.92);o.fill=box(o.root,.8,.2,.1,1)
   o.highlight=box(o.root,1,1,1,.18);o.flash=box(o.root,1,1,1,0)
@@ -149,7 +161,7 @@ local function installPresentation(p)
      o.edge:SetTint(.86,.12+.12*pulse,.08,1)
     elseif d[1]==5 then o.edge:SetTint(.69,.19,.12,1)
     elseif boss then o.edge:SetTint(.68,.48,.21,1)
-    else o.edge:SetTint(.11,.08,.06,1) end
+    else o.edge:SetTint(.42,.26,.40,1) end
     rect(o.edge,width+4,height+4);rect(o.bg,width,height)
     rect(o.trail,width*o.tail,height,-width/2+width*o.tail/2,0)
     rect(o.fill,width*o.hp,height,-width/2+width*o.hp/2,0);o.fill:SetTint(red,green,blue,1)
@@ -280,6 +292,16 @@ for a,b in pairs(labels) do
   body=body:sub(1,x-1)..b..body:sub(y+1);pos=x+#b
  end
 end
+-- Only the placer's own colours; keep drag logic, position keys and controls.
+local paint={
+ {"b:SetTint(.055, .075, .095, alpha or .52)","b:SetTint(.20, .12, .23, alpha or .82)"},
+ {"UICOLOURS.GOLD_SELECTED[1], UICOLOURS.GOLD_SELECTED[2], UICOLOURS.GOLD_SELECTED[3], 1",".99, .87, .95, 1"},
+ {"self.slHandle:SetTint(1, .82, .18, 1)","self.slHandle:SetTint(.92, .63, .80, 1)"},
+}
+for _,pair in ipairs(paint) do
+ local pos=1
+ while true do local x,y=body:find(pair[1],pos,true);if not x then break end;body=body:sub(1,x-1)..pair[2]..body:sub(y+1);pos=x+#pair[2] end
+end
 return body
 end
 rawset(_G,"MQ4_PATCH_MOVER",patchMover)
@@ -393,7 +415,7 @@ local desc={
  ["M4-23"]="Оружие в бою, трость при беге",["M4-25"]="Еда при низком здоровье",["M4-1"]="Точное HP • хост",["M4-6"]="Урон при попадании • хост",["M4-7"]="Длительность эффектов • хост",
  ["17"]="Полоски HP существ • хост",["M4-3"]="Свет в темноте",["M4-8"]="Автопополнение топлива",["M4-11"]="Остаток света",["M4-9"]="Точное время • хост",["M4-12"]="До следующей фазы",
  ["M4-16"]="Предметы и растения",["M4-24"]="Рыбалка в пруду",["M4-17"]="Ровные лунки 3×3, 10, 2×2",["M4-18"]="Посадка, уход, полив, сбор",["M4-19"]="Совместимые культуры",
- ["M4-2"]="Будущее блюдо",["M4-20"]="Подходящие ингредиенты",["M4-5"]="Здоровье, сытость, рассудок",["M4-22"]="Книга рецептов Варли",["M4-28"]="Выбор блюда и автоготовка",["M4-4"]="Приручение, сытость • хост",["M4-10"]="Время верхом • хост"
+ ["M4-2"]="Будущее блюдо",["M4-20"]="Подходящие ингредиенты",["M4-5"]="Здоровье, сытость, рассудок",["M4-22"]="Книга рецептов Варли",["M4-28"]="До 10 казанов • 100 порций",["M4-4"]="Приручение, сытость • хост",["M4-10"]="Время верхом • хост"
 }
 local ext={
  ["0"]="Управление макросами",["1"]="Сортировка экипировки",["2"]="Поворот камеры",["3"]="Быстрая смена предмета",["4"]="Предупреждения об атаках",["5"]="Просмотр свёртков",["6"]="Убрать снег с земли",["7"]="Быстрый перенос предметов",["8"]="Автобег",["9"]="Значок бифало",["10"]="Сезон и лунный цикл",["11"]="Повтор готовки (нужен 8)",["12"]="Очередь действий (нужен 8)",["13"]="Быстрый выбор заклинаний",["14"]="Перевод чата",["15"]="Вспашка (сторонняя)",["16"]="Тревога пожара",["17"]="Здоровье существ",["18"]="Телепорт Виноны",["19"]="Фиксация цели",["20"]="Управление миникартой",["21"]="Привязка бифало (нужен 8)",["22"]="Радиус яркоцвета",["23"]="Смена стороны",["24"]="Группировка предметов",["25"]="Защита своего бифало",["26"]="Расширенный чат",["27"]="Разметка посадки инжира",["28"]="Убрать эффекты безумия",["29"]="Убрать оттенок очков",["30"]="Часы Ванды",["31"]="Отступление Ванды",["32"]="Бесконечный граммофон",["33"]="Быстрый телепорт",["34"]="Не атаковать Абигейл",["35"]="Уведомления дронов WX",["36"]="Отметка корпуса WX",["37"]="Отключить речь мермов",["M1"]="Вернуть мермов домой",["M2"]="Защита WINbot",["M4"]="Открытие консоли",["M5"]="Скрыть интерфейс",["M6"]="Отдалить камеру",["M7"]="Температура персонажа",["M8"]="Сохранить мир",["M9"]="Макросы в браузере",["M10"]="Очистить историю консоли",["T1"]="Тест: бессмертие и крафт",["T2"]="Тест бифало",["T3"]="Удаление глазоцвета",["T4"]="Смена персонажа",["T5"]="Отладка браузера"
@@ -413,16 +435,17 @@ local extras={
 }
 local icons={["M4-23"]="cane",["M4-25"]="perogies",["M4-1"]="deerclops_eyeball",["M4-6"]="spear",["M4-7"]="jellybeans",["17"]="healingsalve",["M4-3"]="lantern",["M4-8"]="lightbulb",["M4-11"]="minerhat",["M4-9"]="torch",["M4-12"]="pocketwatch_recall",["M4-16"]="backpack",["M4-24"]="fishingrod",["M4-17"]="farm_hoe",["M4-18"]="seeds",["M4-19"]="gardeneerhat",["M4-2"]="cookpot",["M4-20"]="cookbook",["M4-5"]="meatballs",["M4-22"]="portablecookpot_item",["M4-28"]="meatballs",["M4-4"]="beef_bell",["M4-10"]="saddle_basic"}
 local function txt(parent,x,y,n,str,col)
- local t=parent:AddChild(Text(CHATFONT or UIFONT,n,str));t:SetPosition(x,y,0);t:SetClickable(false);t:SetColour(unpack(col or {.97,.91,.79,1}));return t
+ local t=parent:AddChild(Text(CHATFONT or UIFONT,n,str));t:SetPosition(x,y,0);t:SetClickable(false);t:SetColour(unpack(col or {.99,.93,.97,1}));return t
 end
 local function rect(parent,x,y,w,h,col)
  local im=mkBox(parent,x,y,w,h,col[1],col[2],col[3],col[4] or 1);im:SetClickable(false);return im
 end
 local function btn(parent,x,y,w,h,label,fn,col)
  local b=parent:AddChild(ImageButton("images/global.xml","square.tex","square.tex","square.tex"));b:SetPosition(x,y,0)
- b.image:ScaleToSize(w,h);b.image:SetTint(unpack(col or {.27,.22,.15,1}))
+ b.image:ScaleToSize(w,h);b.image:SetTint(unpack(col or {.36,.24,.35,1}))
  if b.SetFocusScale then b:SetFocusScale(1,1,1) end
- local t=txt(b,0,0,25,label);b:SetOnClick(fn);return b,t
+ rect(b,0,-h/2+1,w-4,2,{.66,.43,.57,.8})
+ local t=txt(b,0,0,25,label);if t.SetRegionSize then t:SetRegionSize(w-6,34);t:SetHAlign(ANCHOR_MIDDLE) end;b:SetOnClick(fn);return b,t
 end
 local function own(c) return c.num:match("^M4%-%d+$")~=nil end
 local function removeNow(c)
@@ -472,45 +495,46 @@ function CS:Refresh()
  local pages=math.max(1,math.ceil(#list/6));page=math.min(page,pages);self.top=(page-1)*6+1
  self.pgt:SetString(page.." / "..pages)
  self.subtitle:SetString(groups[self.group][1].."  •  "..#list)
- for i,b in ipairs(self.tabs) do b.image:SetTint(unpack(i==self.group and {.34,.43,.24,1} or {.24,.19,.13,1})) end
- local statusname={on="Включено",off="Выключено",none="Не установлено",partial="Частично",tool="Инструмент"}
+ for i,b in ipairs(self.tabs) do b.image:SetTint(unpack(i==self.group and {.57,.33,.49,1} or {.26,.17,.28,1})) end
+ local statusname={on="ВКЛ",off="ВЫКЛ",none="Не уст.",partial="Частично",tool="Инструмент"}
  for j=1,6 do
   local item=list[self.top+j-1]
   if item then
    local c,x=item.c,item.x;local s=item.s
    local card=self.root:AddChild(Widget("QoLCard"));self.rw[#self.rw+1]=card
-   local col=(j-1)%2;local row=math.floor((j-1)/2);card:SetPosition(-299+col*598,115-row*146,0)
-   rect(card,0,0,578,134,{.19,.15,.10,1});rect(card,0,65,578,3,s=="on" and {.48,.72,.35,1} or {.43,.33,.20,1})
+   local col=(j-1)%2;local row=math.floor((j-1)/2);card:SetPosition(-153+col*497,157-row*146,0)
+   rect(card,0,-3,478,140,{.06,.035,.075,.65});rect(card,0,0,478,136,{.45,.29,.43,1});rect(card,0,0,475,133,{.235,.155,.245,1});rect(card,-237,0,4,132,s=="on" and {.69,.87,.72,1} or {.67,.41,.58,1})
    local name=x and (extras[x.p.label] or "Дополнительная часть "..x.k) or (own(c) and c.label or ext[c.num] or c.label)
    local ic=icons[c.num];if ic and not x then
-    rect(card,-248,29,60,60,{.09,.075,.05,1})
-    local bind=rawget(_G,"MQ4_ICON_BIND");if bind then pcall(bind,card,ic,-248,29,48) end
+    rect(card,-198,29,64,64,{.145,.09,.16,1})
+    local bind=rawget(_G,"MQ4_ICON_BIND");if bind then pcall(bind,card,ic,-198,29,48) end
    end
-   local tx=ic and not x and 16 or 0
-   local title=txt(card,tx,38,27,name);if title.SetRegionSize then title:SetRegionSize(ic and not x and 478 or 545,34);title:SetHAlign(ANCHOR_MIDDLE) end
+   local tx=ic and not x and 29 or 0
+   local title=txt(card,tx,40,27,name);if title.SetRegionSize then title:SetRegionSize(ic and not x and 380 or 455,34);title:SetHAlign(ANCHOR_MIDDLE) end
    local details=x and ((x.kind=="alternative" and "Альтернатива") or (x.kind=="optional" and "Дополнительно") or "Удаление") or (desc[c.num] or (c.needsHost and "Требуются права хоста" or "Сторонняя команда"))
-   local d=txt(card,tx,8,21,details,{.83,.77,.65,1});if d.SetRegionSize then d:SetRegionSize(480,28);d:SetHAlign(ANCHOR_MIDDLE) end
+   local d=txt(card,tx,8,21,details,{.84,.73,.83,1});if d.SetRegionSize then d:SetRegionSize(ic and not x and 380 or 455,28);d:SetHAlign(ANCHOR_MIDDLE) end
    local sy=-34
    if x then
     if x.pi then
      local selected=D.pm[x.pi]~=nil
-     btn(card,-145,sy,200,40,selected and "Выключить" or "Выбрать",function() self:DoX(c,x) end)
+     btn(card,-108,sy,192,48,selected and "Выключить" or "Выбрать",function() self:DoX(c,x) end)
     end
-    btn(card,90,sy,200,40,"Запуск",function() self:RunX(c,x) end,{.27,.39,.22,1})
+    btn(card,108,sy,192,48,"Запуск",function() self:RunX(c,x) end,{.45,.28,.43,1})
    else
     local lab=statusname[s] or "—"
-    local st=txt(card,-212,-34,19,lab,COL[s] or {.85,.8,.7,1});if st.SetRegionSize then st:SetRegionSize(147,30);st:SetHAlign(ANCHOR_MIDDLE) end
+    local statecolour=s=="on" and {.72,.93,.76,1} or {.85,.73,.83,1}
+    local st=txt(card,-183,-34,20,lab,statecolour);if st.SetRegionSize then st:SetRegionSize(104,30);st:SetHAlign(ANCHOR_MIDDLE) end
     if s~="tool" then
-     btn(card,-67,sy,130,48,s=="on" and "Выкл." or "Вкл.",function() self:Do(c) end,s=="on" and {.38,.23,.17,1} or {.27,.39,.22,1})
+     btn(card,-70,sy,108,48,s=="on" and "Выкл." or "Вкл.",function() self:Do(c) end,s=="on" and {.41,.26,.35,1} or {.30,.43,.35,1})
     end
-    btn(card,79,sy,144,48,"Запуск",function() if s=="tool" and self.armed~=c then self:Msg("Нажми «Запуск» ещё раз.") end;self:Run(c,nil) end,{.27,.32,.23,1})
+    btn(card,55,sy,126,48,"Запуск",function() if s=="tool" and self.armed~=c then self:Msg("Нажми «Запуск» ещё раз.") end;self:Run(c,nil) end,{.49,.29,.43,1})
     if s~="tool" and s~="none" then
-     btn(card,222,sy,124,48,"Удалить",function()
+     btn(card,175,sy,104,48,"Удалить",function()
       if own(c) then
        if self.darmed~=c then self.darmed=c;self:Msg("Нажми «Удалить» ещё раз.");return end
        self.darmed=nil;deletePis(c,c.pis);removeNow(c);self:Msg("Удалено.");self:Refresh()
       else self:Del(c,nil,nil) end
-     end,{.36,.19,.16,1})
+     end,{.41,.22,.30,1})
     end
    end
   end
@@ -524,9 +548,9 @@ end
 local constructor=[==[
 local CS = Class(Screen, function(self)
  Screen._ctor(self,"MWTestCmdScreen")
- self.fi,self.top,self.rw,self.group=1,1,{},1
+ self.fi,self.top,self.rw,self.group=1,1,{},math.max(1,math.min(7,tonumber(rawget(_G,"MQ4_LAST_GROUP")) or 1))
  rawset(_G,"MW_CSS_INSTANCE",self)
- local shade=self:AddChild(Image("images/global.xml","square.tex"));shade:SetVAnchor(ANCHOR_MIDDLE);shade:SetHAnchor(ANCHOR_MIDDLE);shade:ScaleToSize(4500,2600);shade:SetTint(.03,.025,.02,.72);shade:SetClickable(false)
+ local shade=self:AddChild(Image("images/global.xml","square.tex"));shade:SetVAnchor(ANCHOR_MIDDLE);shade:SetHAnchor(ANCHOR_MIDDLE);shade:ScaleToSize(4500,2600);shade:SetTint(.045,.025,.055,.80);shade:SetClickable(false)
  local r=self:AddChild(Widget("root"));self.root=r
  r:SetVAnchor(ANCHOR_MIDDLE);r:SetHAnchor(ANCHOR_MIDDLE);r:SetScaleMode(SCALEMODE_PROPORTIONAL)
  self:BuildQoL()
@@ -536,31 +560,42 @@ end)
 local build=[==[
 function CS:BuildQoL()
  local r=self.root
- rect(r,0,0,1230,690,{.12,.095,.065,1});rect(r,0,341,1230,5,{.69,.53,.28,1})
- txt(r,-375,301,37,"DST • ПАНЕЛЬ QoL",{1,.88,.58,1})
- self.subtitle=txt(r,250,301,23,"")
+ rect(r,0,-3,1236,696,{.06,.03,.07,.9});rect(r,0,0,1230,690,{.37,.23,.36,1});rect(r,0,0,1226,686,{.14,.085,.16,1})
+ rect(r,0,340,1222,4,{.87,.59,.73,1})
+ rect(r,-507,-4,194,482,{.21,.13,.23,1})
+ txt(r,-462,301,36,"QoL",{1,.90,.96,1})
+ txt(r,-308,301,22,"ROSE EDITION",{.84,.59,.74,1})
+ self.subtitle=txt(r,-5,265,29,"")
  local function pausestate() return ThePlayer and ThePlayer._mqpause==true end
- local _,pt=btn(r,-17,301,190,52,pausestate() and "Продолжить" or "Пауза всего",function()
+ local _,pt=btn(r,260,301,204,52,pausestate() and "Продолжить" or "Пауза всего",function()
   if not ThePlayer then return end
   ThePlayer._mqpause=not ThePlayer._mqpause
   self.pausetext:SetString(pausestate() and "Продолжить" or "Пауза всего")
   self:Msg(pausestate() and "Автоматизация на паузе." or "Автоматизация возобновлена.")
- end,{.35,.27,.15,1})
+ end,{.47,.28,.40,1})
  self.pausetext=pt
- btn(r,527,301,146,52,"Закрыть",function() if TheFrontEnd:GetActiveScreen()==self then TheFrontEnd:PopScreen() end end,{.40,.22,.17,1})
+ btn(r,527,301,146,52,"Закрыть",function() if TheFrontEnd:GetActiveScreen()==self then TheFrontEnd:PopScreen() end end,{.36,.22,.31,1})
  self.tabs={}
- for i,g in ipairs(groups) do local idx=i
-  self.tabs[i]=btn(r,-510+(i-1)*170,235,158,51,g[1],function() self.group=idx;self.top=1;self.darmed=nil;self:Refresh() end)
+ local tabart={"spear","lantern","backpack","seeds","meatballs","beef_bell","gears"}
+ for i,g in ipairs(groups) do
+  local idx=i
+  local b,t=btn(r,-507,198-(i-1)*65,176,56,g[1],function()
+   self.group=idx;rawset(_G,"MQ4_LAST_GROUP",idx);self.top=1;self.darmed=nil;self:Refresh()
+  end)
+  self.tabs[i]=b;t:SetPosition(18,0,0)
+  if t.SetRegionSize then t:SetRegionSize(130,34) end
+  local bind=rawget(_G,"MQ4_ICON_BIND");if bind then pcall(bind,b,tabart[i],-66,0,33) end
  end
- btn(r,-515,-300,150,52,"Настройка",function() self:OpenMover() end,{.23,.32,.38,1})
- btn(r,-333,-300,170,52,"Макрос",function() self:RunRunner() end,{.27,.39,.22,1})
+ rect(r,100,-239,996,1,{.50,.32,.47,1})
+ btn(r,-515,-300,150,52,"Настройка",function() self:OpenMover() end,{.33,.24,.39,1})
+ btn(r,-333,-300,170,52,"Макрос",function() self:RunRunner() end,{.30,.43,.35,1})
  btn(r,-130,-300,92,52,"‹",function() self.top=math.max(1,self.top-6);self:Refresh() end)
  self.pgt=txt(r,0,-300,27,"1 / 1")
  btn(r,130,-300,92,52,"›",function() self.top=self.top+6;self:Refresh() end)
  local _,mt=btn(r,331,-300,148,52,"Онлайн",function() self:ToggleMode() end);self.modeText=mt
  btn(r,518,-300,160,52,"Офлайн",function() self:SaveOffline() end)
- self.msg=txt(r,0,-262,22,"Выбери раздел и команду",{.95,.84,.59,1})
- if self.msg.SetRegionSize then self.msg:SetRegionSize(1170,32);self.msg:SetHAlign(ANCHOR_MIDDLE) end
+ self.msg=txt(r,100,-262,22,"Выбери раздел и команду",{.95,.81,.91,1})
+ if self.msg.SetRegionSize then self.msg:SetRegionSize(995,32);self.msg:SetHAlign(ANCHOR_MIDDLE) end
  getP("mw_off_mode",function(m) if screenalive(self) then self.localFirst=m~=nil and m:sub(1,1)=="1";self:ShowMode() end end)
  self:Refresh()
 end
@@ -722,9 +757,10 @@ cancel(Q,'anim');cancel(p,'_epanim');if p._bHUD and p._bHUD~=Q.boss then kill(p.
 if not on then server('_bossTask',.5,'M4B:');note('Boss HP off');return end
 hook()
 local w=panel('EpicHP',ANCHOR_BOTTOM,200);Q.boss=w;p._bHUD=w
+local style=rawget(_G,"MQ4_THEME_CARD");if style then pcall(style,w,0,1,530,68) end
 w:SetScale(1)
 w.fill=w:AddChild(require('widgets/image')('images/ui.xml','white.tex'));w.fill:SetTint(.65,.12,.08,.85);w.fill:SetClickable(false)
-w.title=text(w,32,'',HEADERFONT);w.title:SetPosition(0,12,0);w.title:SetColour(.94,.8,.55,1)
+w.title=text(w,32,'',HEADERFONT);w.title:SetPosition(0,12,0);w.title:SetColour(.99,.81,.92,1)
 w.hp=text(w,25,'');w.hp:SetPosition(0,-12,0)
 function w:recv(m)
 self.got=true;self.last=GetTime()
@@ -743,11 +779,12 @@ if p._mwbh then kill(p._mwbh);p._mwbh=nil end
 if p._bt then cancel(p,'_bt');if p._bw then kill(p._bw);p._bw=nil end end
 if not on then server('_bs',3,'M4F:');note('Beefalo HUD off');return end
 hook();local w=movablePanel('beef','BeefaloHUD',-125);Q.beef=w
+local style=rawget(_G,'MQ4_THEME_CARD');if style then pcall(style,w,0,0,456,190) end
 local vals={};local names={'Приручение','Послушание','Сытость'};local icons={'beef_bell','saddle_basic','cutgrass'}
 for i=1,3 do
 local x=(i-2)*142
 icon(w,icons[i],x,0,88,true)
-local caption=text(w,24,names[i]);caption:SetPosition(x,69,0);caption:SetColour(.94,.8,.55,1)
+local caption=text(w,24,names[i]);caption:SetPosition(x,69,0);caption:SetColour(.99,.81,.92,1)
 vals[i]=text(w,32,'--');vals[i]:SetPosition(x,-72,0)
 end
 w.hasdata=false
@@ -759,7 +796,7 @@ local v={tonumber(a),tonumber(b),tonumber(c)}
 for i=1,3 do
 local n=v[i];vals[i]:SetString(n and string.format(i==1 and '%.2f%%' or '%.0f%%',n) or '--')
 if n and ((i==2 and n<50) or (i==3 and n<25)) then vals[i]:SetColour(1,.36,.25,1)
-else vals[i]:SetColour(.98,.91,.77,1) end
+else vals[i]:SetColour(.99,.93,.97,1) end
 end
 if m:sub(1,6)=='error:' then note(m) end
 visible(self,self.hasdata)
@@ -771,9 +808,10 @@ elseif k=='cook' then
 cancel(Q,'cooktask');kill(Q.cook);Q.cook=nil;kill(Q.cookroot);Q.cookroot=nil;p._mq4cook=nil;p._mq4cook2=nil
 if not on then note('Craft Pot off');return end
 local cooking=require('cooking');local w=movablePanel('cook','CraftPot',-305);Q.cook=w
+local style=rawget(_G,'MQ4_THEME_CARD');if style then pcall(style,w,5,0,468,144) end
 local dish=icon(w,'cookpot',-165,0,116,true)
-local label=text(w,32,'Казан');label:SetPosition(68,18,0);label:SetColour(.94,.8,.55,1)
-local sub=text(w,25,'0 / 4');sub:SetPosition(68,-20,0);sub:SetColour(.95,.90,.79,1)
+local label=text(w,32,'Казан');label:SetPosition(68,18,0);label:SetColour(.99,.81,.92,1)
+local sub=text(w,25,'0 / 4');sub:SetPosition(68,-20,0);sub:SetColour(.99,.93,.97,1)
 register(w,'_mq4cook2')
 local alias={cookedsmallmeat='smallmeat_cooked',cookedmonstermeat='monstermeat_cooked',cookedmeat='meat_cooked'}
 local last
@@ -951,11 +989,12 @@ hook()
 local root=p.HUD:AddChild(require('widgets/widget')('QoL'..k..'Anchor'));root:SetHAnchor(ANCHOR_LEFT);root:SetVAnchor(ANCHOR_TOP);root:SetPosition(0,0,0);root:SetClickable(false);Q[k..'root']=root
 local w=root:AddChild(require('widgets/widget')('QoL'..k));Q[k]=w
 local ys={fire=-180,ride=-300,buff=-420};w:SetPosition(165,ys[k],0);w:SetClickable(false)
+local style=rawget(_G,'MQ4_THEME_CARD');if style then pcall(style,w,0,0,280,k=='buff' and 126 or 94) end
 local icons={fire='torch',ride='saddle_basic',buff='jellybeans'}
 local title={fire='Горение',ride='Езда верхом',buff='Эффекты'}
 local seticon=icon(w,icons[k],-112,0,45,true)
-local heading=text(w,26,title[k]);heading:SetPosition(20,36,0);heading:SetColour(.94,.8,.55,1)
-local label=text(w,23,'--');label:SetPosition(20,-11,0);label:SetColour(.98,.91,.77,1)
+local heading=text(w,26,title[k]);heading:SetPosition(20,36,0);heading:SetColour(.99,.81,.92,1)
+local label=text(w,23,'--');label:SetPosition(20,-11,0);label:SetColour(.99,.93,.97,1)
 local function timefmt(n)
 if not n or n<0 then return '--:--' end
 n=math.ceil(n);return string.format('%d:%02d',math.floor(n/60),n%60)
@@ -1039,9 +1078,9 @@ local function installMenuButton(p)
  local W=require("widgets/widget");local B=require("widgets/imagebutton");local T=require("widgets/text")
  local root=p.HUD:AddChild(W("QoLMenuAnchor"));root:SetHAnchor(ANCHOR_RIGHT);root:SetVAnchor(ANCHOR_TOP);root:SetPosition(0,0,0);p._mq4menuroot=root
  local w=root:AddChild(W("QoLMenuButton"));w:SetPosition(-85,-85,0);w.MW_bs=1;w._mq4present=true;p._mq4menu=w
- local b=w:AddChild(B("images/global.xml","square.tex","square.tex","square.tex"));b.image:ScaleToSize(110,52);b.image:SetTint(.22,.17,.10,.95)
+ local b=w:AddChild(B("images/global.xml","square.tex","square.tex","square.tex"));b.image:ScaleToSize(110,52);b.image:SetTint(.43,.25,.38,.98)
  if b.SetFocusScale then b:SetFocusScale(1,1,1) end
- local t=b:AddChild(T(CHATFONT or UIFONT or NUMBERFONT,26,"QoL"));t:SetColour(1,.86,.54,1);t:SetClickable(false)
+ local t=b:AddChild(T(CHATFONT or UIFONT or NUMBERFONT,26,"QoL"));t:SetColour(1,.90,.96,1);t:SetClickable(false)
  b:SetOnClick(function()
   if rawget(_G,"MW_BP_SCREEN") or TheFrontEnd:GetActiveScreen()~=p.HUD then return end
   TheSim:GetPersistentString("mq4_pack",function(ok,data)
@@ -1110,7 +1149,7 @@ local function launch()
   p._mq178r=nil
  end
  if p and p._mq178_requests then for k,v in pairs(p._mq178_requests) do p._mq178_requests[k]=v+1 end end
- Networking_SystemMessage("QoL 1.7.8 R16: умная кухня")
+ Networking_SystemMessage("QoL 1.7.8 R17: новая панель и мультикухня")
  TheSim:SetPersistentString("mq4_pack",s,false,function()
   local ok,err=pcall(function()
    installMenuButton(ThePlayer)
@@ -1130,10 +1169,10 @@ local token={}
 rawset(_G,"MQ4_BOOT_TOKEN",token)
 local base="https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./"
 local modules={
- {"mq6_pack","ee29603bb9217ab4f0d718bf1e5e71645dad89bf/client_qol_kitchen_r16.lua"},
- {"mq7_pack","0cfd1421ccebd4310d96ddb2c2ab397331780339/farm_warly_kitchen_r16.lua"},
- {"mq7_plant","17647df3d14e3d2580512785e055a290deb16ed5/farm_plant_kitchen_r16.lua"},
- {"mq_kitchen","51b53c93dbdddbcb5d3671ee61073e1df7a0be21/smart_kitchen_r16.lua"},
+ {"mq6_pack","873aad09ef6b7990fdda0f0f80dd54038aac872b/client_qol_rose_r17.lua"},
+ {"mq7_pack","c5d20529de84554b0e267954415f6d2389e86e56/farm_warly_rose_r17.lua"},
+ {"mq7_plant","ca3cb97f001ba5b39a38b6d7557e83024e9329ff/farm_plant_rose_r17.lua"},
+ {"mq_kitchen","dcb3bc677c535df5ba6594fec442be5e56f55296/smart_kitchen_multi_r17.lua"},
 }
 local function still()
  return rawget(_G,"MQ4_BOOT_TOKEN")==token and ThePlayer==bootplayer and bootplayer and bootplayer:IsValid() and bootplayer.HUD
