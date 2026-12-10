@@ -194,7 +194,7 @@ if k=="menu" then
 local current=rawget(_G,"MW_CSS_INSTANCE")
 if current and current.inst and current.inst:IsValid() then return end
 if rawget(_G,"MW_BP_SCREEN") then return end
-if rawget(_G,"MW_BP_OPENING") then return end
+if rawget(_G,"MW_BP_OPENING") or rawget(_G,"MW_CSS_OPENING") then return end
 local pending=rawget(_G,"MQ4_MENU_PENDING")
 if pending and GetTime()-pending<12 then return end
 rawset(_G,"MQ4_MENU_PENDING",GetTime())
@@ -205,7 +205,7 @@ local result,n=body:gsub(a,function() return b end,1)
 if n~=1 then return false end
 body=result;return true
 end
-if not swap("local PRETTY = {",'local PRETTY = {\n["_mq4menu"]="Меню QoL",["_mq4beef2"]="QoL: Beefalo HUD",["_mq4cook2"]="QoL: Craft Pot",["_mq4fire"]="QoL: Burn Time",["_mq4buff"]="QoL: Buff Timers",["_mq4ride"]="QoL: Ride Timer",["_mq4locallocalburn"]="QoL: Light Timer Local",["_mq4localday"]="QoL: Day Countdown",["_mq4localgather"]="QoL: Auto Gather",["_mq4farmtill"]="QoL: Perfect Tilling",["_mq4farmfarm"]="QoL: Auto Farm",["_mq4farmcrop"]="QoL: Crop Planner",["_mq4farmsmartpot"]="QoL: Smart Craft Pot",["_mq4farmbook"]="QoL: Warly Recipe Book",["_mq4auto_speed"]="QoL: Auto Speed",["_mq4auto_fishing"]="QoL: Auto Fishing",["_mq4auto_heal"]="QoL: Auto Heal",') then return nil end
+if not swap("local PRETTY = {",'local PRETTY = {\n["_mq4menu"]="Меню QoL",["_mq4beef2"]="Бифало",["_mq4cook2"]="Казан",["_mq4fire"]="Горение",["_mq4buff"]="Эффекты",["_mq4ride"]="Езда верхом",["_mq4locallocalburn"]="Таймер света",["_mq4localday"]="Сутки",["_mq4localgather"]="Автосбор",["_mq4farmtill"]="Вспашка",["_mq4farmfarm"]="Автоогород",["_mq4farmcrop"]="План посадки",["_mq4farmsmartpot"]="Подбор рецептов",["_mq4farmbook"]="Рецепты Варли",["_mq4auto_speed"]="Скорость",["_mq4auto_fishing"]="Рыбалка",["_mq4auto_heal"]="Автолечение",') then return nil end
 if not swap("local ALLOW_PREFIX = {","local ALLOW_PREFIX = {\n_mq4menu=true,_mq4beef2=true,_mq4cook2=true,_mq4fire=true,_mq4buff=true,_mq4ride=true,_mq4locallocalburn=true,_mq4localday=true,_mq4localgather=true,_mq4farmtill=true,_mq4farmfarm=true,_mq4farmcrop=true,_mq4farmsmartpot=true,_mq4farmbook=true,_mq4auto_speed=true,_mq4auto_fishing=true,_mq4auto_heal=true,") then return nil end
 if not swap("if not P then return out end",[==[
 if not P then return out end
@@ -241,6 +241,44 @@ if not swap("if BP%._base%.OnDestroy then BP%._base%.OnDestroy%(self%) end",[==[
 local qp=rawget(_G,"ThePlayer")
 if qp then for _,key in ipairs({"_mq4beef2","_mq4cook2","_mq4fire","_mq4buff","_mq4ride","_mq4locallocalburn","_mq4localday","_mq4localgather","_mq4farmtill","_mq4farmfarm","_mq4farmcrop","_mq4farmsmartpot","_mq4farmbook","_mq4auto_speed","_mq4auto_fishing","_mq4auto_heal"}) do local w=qp[key];if w and w.inst and w.inst:IsValid() and not w._mq4present then w:Hide() end end end
 if BP._base.OnDestroy then BP._base.OnDestroy(self) end]==]) then return nil end
+-- Translate displayed labels only. Never rename internal button keys.
+local labels={
+ ['"BUTTON PLACER  ·  DRAG HERE"']='"НАСТРОЙКА КНОПОК"',
+ ['"Scanning..."']='"Поиск..."',
+ ['"Step: 25 px"']='"Шаг: 25"',
+ ['"Step: "']='"Шаг: "',
+ ['"Reset", function() self:ResetCurrent()']='"Сброс", function() self:ResetCurrent()',
+ ['"Save", function() self:SavePos()']='"Сохранить", function() self:SavePos()',
+ ['"Close", function() self:DismissChat()']='"Закрыть", function() self:DismissChat()',
+ ['"Rescan", function() self:Rescan()']='"Обновить", function() self:Rescan()',
+ ['"Apply all", function()']='"Применить", function()',
+ ['"Chat: off"']='"Чат: выкл"',
+ ['"Chat: ON"']='"Чат: вкл"',
+ ['"Nothing selected."']='"Ничего не выбрано."',
+ ['"Could not reset this widget."']='"Не удалось сбросить."',
+ ['"No HUD buttons found"']='"Нет кнопок HUD"',
+ ['"Run button commands first, then Rescan."']='"Запусти команды, затем обнови."',
+ ['"Could not resize this widget."']='"Не удалось изменить размер."',
+ ['"Could not move this widget."']='"Не удалось переместить."',
+ ['"Widget gone — tap Rescan."']='"Кнопка исчезла. Обнови список."',
+ ['"Widget is no longer available. Tap Rescan."']='"Кнопка недоступна. Обнови список."',
+ ['"Saving positions + apply snippet..."']='"Сохранение..."',
+ ['"Local: %.1f, %.1f%s"']='"Позиция: %.1f, %.1f%s"',
+ ['"  [saved]"']='"  [сохранено]"',
+ ['"Screen ≈ %s , %s"']='"Экран ≈ %s , %s"',
+ ['"Rescan: "']='"Кнопок: "',
+ ['"No saved position for "']='"Нет сохранённой позиции: "',
+ ['" (size reset)."']='" (размер сброшен)."',
+ ['"Positions apply on the next macro run (8.2) or restart."']='"Позиции применятся при запуске макроса."',
+ ['"Tap Save again; check mw_macro write perms."']='"Повтори сохранение."',
+}
+for a,b in pairs(labels) do
+ local pos=1
+ while true do
+  local x,y=body:find(a,pos,true);if not x then break end
+  body=body:sub(1,x-1)..b..body:sub(y+1);pos=x+#b
+ end
+end
 return body
 end
 rawset(_G,"MQ4_PATCH_MOVER",patchMover)
