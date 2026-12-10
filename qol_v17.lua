@@ -1133,7 +1133,7 @@ local modules={
  {"mq6_pack","ee29603bb9217ab4f0d718bf1e5e71645dad89bf/client_qol_kitchen_r16.lua"},
  {"mq7_pack","0cfd1421ccebd4310d96ddb2c2ab397331780339/farm_warly_kitchen_r16.lua"},
  {"mq7_plant","17647df3d14e3d2580512785e055a290deb16ed5/farm_plant_kitchen_r16.lua"},
- {"mq_kitchen","6ac925385a6189be11043f14a1b372e15ef58d3b/smart_kitchen_r16.lua"},
+ {"mq_kitchen","51b53c93dbdddbcb5d3671ee61073e1df7a0be21/smart_kitchen_r16.lua"},
 }
 local function still()
  return rawget(_G,"MQ4_BOOT_TOKEN")==token and ThePlayer==bootplayer and bootplayer and bootplayer:IsValid() and bootplayer.HUD
