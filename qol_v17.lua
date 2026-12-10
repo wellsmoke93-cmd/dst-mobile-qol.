@@ -1,4 +1,4 @@
--- DST Mobile QoL 4: bootstrap v1.7.8 (21 commands, coordinated automation R15)
+-- DST Mobile QoL 4: bootstrap v1.7.8 (22 commands, Smart Kitchen R16)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 -- Presentation helpers only: no server-side health or gameplay changes.
 local function installPresentation(p)
@@ -205,12 +205,13 @@ local result,n=body:gsub(a,function() return b end,1)
 if n~=1 then return false end
 body=result;return true
 end
-if not swap("local PRETTY = {",'local PRETTY = {\n["_mq4menu"]="Меню QoL",["_mq4beef2"]="Бифало",["_mq4cook2"]="Казан",["_mq4fire"]="Горение",["_mq4buff"]="Эффекты",["_mq4ride"]="Езда верхом",["_mq4locallocalburn"]="Таймер света",["_mq4localday"]="Сутки",["_mq4localgather"]="Автосбор",["_mq4farmtill"]="Вспашка",["_mq4farmfarm"]="Автоогород",["_mq4farmcrop"]="План посадки",["_mq4farmsmartpot"]="Подбор рецептов",["_mq4farmbook"]="Рецепты Варли",["_mq4auto_speed"]="Скорость",["_mq4auto_fishing"]="Рыбалка",["_mq4auto_heal"]="Автолечение",') then return nil end
-if not swap("local ALLOW_PREFIX = {","local ALLOW_PREFIX = {\n_mq4menu=true,_mq4beef2=true,_mq4cook2=true,_mq4fire=true,_mq4buff=true,_mq4ride=true,_mq4locallocalburn=true,_mq4localday=true,_mq4localgather=true,_mq4farmtill=true,_mq4farmfarm=true,_mq4farmcrop=true,_mq4farmsmartpot=true,_mq4farmbook=true,_mq4auto_speed=true,_mq4auto_fishing=true,_mq4auto_heal=true,") then return nil end
+if not swap("local PRETTY = {",'local PRETTY = {\n["_mq4menu"]="Меню QoL",["_mq4kitchen"]="Умная кухня",["_mq4beef2"]="Бифало",["_mq4cook2"]="Казан",["_mq4fire"]="Горение",["_mq4buff"]="Эффекты",["_mq4ride"]="Езда верхом",["_mq4locallocalburn"]="Таймер света",["_mq4localday"]="Сутки",["_mq4localgather"]="Автосбор",["_mq4farmtill"]="Вспашка",["_mq4farmfarm"]="Автоогород",["_mq4farmcrop"]="План посадки",["_mq4farmsmartpot"]="Подбор рецептов",["_mq4farmbook"]="Рецепты Варли",["_mq4auto_speed"]="Скорость",["_mq4auto_fishing"]="Рыбалка",["_mq4auto_heal"]="Автолечение",') then return nil end
+if not swap("local ALLOW_PREFIX = {","local ALLOW_PREFIX = {\n_mq4menu=true,_mq4kitchen=true,_mq4beef2=true,_mq4cook2=true,_mq4fire=true,_mq4buff=true,_mq4ride=true,_mq4locallocalburn=true,_mq4localday=true,_mq4localgather=true,_mq4farmtill=true,_mq4farmfarm=true,_mq4farmcrop=true,_mq4farmsmartpot=true,_mq4farmbook=true,_mq4auto_speed=true,_mq4auto_fishing=true,_mq4auto_heal=true,") then return nil end
 if not swap("if not P then return out end",[==[
 if not P then return out end
 -- Direct registration, bypass the original button-like filter.
 add("_mq4menu",P._mq4menu,true)
+add("_mq4kitchen",P._mq4kitchen,true)
 add("_mq4beef2", P._mq4beef2, true)
 add("_mq4cook2", P._mq4cook2, true)
 add("_mq4fire",P._mq4fire,true)
@@ -283,7 +284,7 @@ return body
 end
 rawset(_G,"MQ4_PATCH_MOVER",patchMover)
 rawset(_G,"MW_L",function(u) if not u then return TheSim:GetPersistentString("mq4_pack",function(ok,t) if ok and t then assert(loadstring(t))()("menu") end end) end;TheSim:QueryServer(u,function(a,b) if a and b then if u:find("btnplacer.lua",1,true) then local v=patchMover(a);if v then a=v else Networking_SystemMessage("QoL: Button Placer format changed") end end;local f,e=loadstring(a);if f then local ok,err=pcall(f);if not ok then Networking_SystemMessage(tostring(err)) end else Networking_SystemMessage(tostring(e)) end else Networking_SystemMessage("Download failed") end end,"GET") end)
-rawset(_G,"MW_TB","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/main/");local N=Networking_SystemMessage;local R={};local function c(k,v)return string.format([=[TheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()(%q,%s) end);if not a then Networking_SystemMessage(tostring(e)) end end)]=],k,tostring(v)) end;for _,row in ipairs({{23,"speed","Оружие и скорость"},{25,"heal","Автолечение"},{1,"boss","Здоровье босса"},{6,"damage","Числа урона"},{7,"buff","Таймеры эффектов"},{3,"light","Автосвет"},{8,"fuel","Заправка фонаря"},{11,"localburn","Таймер света"},{9,"fire","Время горения"},{12,"day","Смена времени суток"},{16,"gather","Автосбор"},{24,"fishing","Авторыбалка"},{17,"till","Вспашка грядок"},{18,"farm","Автоогород"},{19,"crop","План посадки"},{2,"cook","Казан: результат"},{20,"smartpot","Подбор рецептов"},{5,"food","Свойства еды"},{22,"book","Рецепты Варли"},{4,"beef","Показатели бифало"},{10,"ride","Таймер езды"}}) do local i,k,label=row[1],row[2],row[3];R[#R+1]={number="M4-"..i,label=label,parts={{mode="local",text=c(k,true).." --M"},{mode="local",label="Remove now",text=c(k,false)}}} end;rawset(_G,"MQ4_ROWS",R);TheSim:QueryServer(rawget(_G,"MW_TB").."commandscreen.lua",function(a,b) rawset(_G,"MQ4_MENU_PENDING",nil);if not a or not b then N("Не удалось загрузить меню");return end;local current=rawget(_G,"MW_CSS_INSTANCE");if current and current.inst and current.inst:IsValid() then return end;local r,n=a:gsub("local function build%(list%)","local function build(list) local rows=rawget(_G,'MQ4_ROWS'); for i=#rows,1,-1 do table.insert(list,1,rows[i]) end",1);if n~=1 then N("Manager changed");return end;
+rawset(_G,"MW_TB","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/main/");local N=Networking_SystemMessage;local R={};local function c(k,v)return string.format([=[TheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()(%q,%s) end);if not a then Networking_SystemMessage(tostring(e)) end end)]=],k,tostring(v)) end;for _,row in ipairs({{23,"speed","Оружие и скорость"},{25,"heal","Автолечение"},{1,"boss","Здоровье босса"},{6,"damage","Числа урона"},{7,"buff","Таймеры эффектов"},{3,"light","Автосвет"},{8,"fuel","Заправка фонаря"},{11,"localburn","Таймер света"},{9,"fire","Время горения"},{12,"day","Смена времени суток"},{16,"gather","Автосбор"},{24,"fishing","Авторыбалка"},{17,"till","Вспашка грядок"},{18,"farm","Автоогород"},{19,"crop","План посадки"},{2,"cook","Казан: результат"},{20,"smartpot","Подбор рецептов"},{5,"food","Свойства еды"},{22,"book","Рецепты Варли"},{28,"kitchen","Умная кухня"},{4,"beef","Показатели бифало"},{10,"ride","Таймер езды"}}) do local i,k,label=row[1],row[2],row[3];R[#R+1]={number="M4-"..i,label=label,parts={{mode="local",text=c(k,true).." --M"},{mode="local",label="Remove now",text=c(k,false)}}} end;rawset(_G,"MQ4_ROWS",R);TheSim:QueryServer(rawget(_G,"MW_TB").."commandscreen.lua",function(a,b) rawset(_G,"MQ4_MENU_PENDING",nil);if not a or not b then N("Не удалось загрузить меню");return end;local current=rawget(_G,"MW_CSS_INSTANCE");if current and current.inst and current.inst:IsValid() then return end;local r,n=a:gsub("local function build%(list%)","local function build(list) local rows=rawget(_G,'MQ4_ROWS'); for i=#rows,1,-1 do table.insert(list,1,rows[i]) end",1);if n~=1 then N("Manager changed");return end;
 local mover=[==[
 local patch=rawget(_G,"MQ4_PATCH_MOVER")
 if patch then local v=patch(body);if v then body=v else self:Msg("QoL: Button Placer format changed; opening original") end end
@@ -349,6 +350,7 @@ local qoLIcons={
  ["M4-20"]={"cookbook","RECIPE"},
  ["M4-5"]={"meatballs","FOOD"},
  ["M4-22"]={"portablecookpot_item","WARLY"},
+ ["M4-28"]={"meatballs","ЕДА"},
  ["M4-4"]={"beef_bell","BEEF"},
  ["M4-10"]={"saddle_basic","RIDE"},
  ["17"]={"healingsalve","HP"}
@@ -383,7 +385,7 @@ local groups={
  {"Свет",{"M4-3","M4-8","M4-11","M4-9","M4-12"}},
  {"Ресурсы",{"M4-16","M4-24"}},
  {"Огород",{"M4-17","M4-18","M4-19"}},
- {"Кухня",{"M4-2","M4-20","M4-5","M4-22"}},
+ {"Кухня",{"M4-28","M4-2","M4-20","M4-5","M4-22"}},
  {"Бифало",{"M4-4","M4-10"}},
  {"Другие",{}}
 }
@@ -391,7 +393,7 @@ local desc={
  ["M4-23"]="Оружие в бою, трость при беге",["M4-25"]="Еда при низком здоровье",["M4-1"]="Точное HP • хост",["M4-6"]="Урон при попадании • хост",["M4-7"]="Длительность эффектов • хост",
  ["17"]="Полоски HP существ • хост",["M4-3"]="Свет в темноте",["M4-8"]="Автопополнение топлива",["M4-11"]="Остаток света",["M4-9"]="Точное время • хост",["M4-12"]="До следующей фазы",
  ["M4-16"]="Предметы и растения",["M4-24"]="Рыбалка в пруду",["M4-17"]="Ровные лунки 3×3, 10, 2×2",["M4-18"]="Посадка, уход, полив, сбор",["M4-19"]="Совместимые культуры",
- ["M4-2"]="Будущее блюдо",["M4-20"]="Подходящие ингредиенты",["M4-5"]="Здоровье, сытость, рассудок",["M4-22"]="Книга рецептов Варли",["M4-4"]="Приручение, сытость • хост",["M4-10"]="Время верхом • хост"
+ ["M4-2"]="Будущее блюдо",["M4-20"]="Подходящие ингредиенты",["M4-5"]="Здоровье, сытость, рассудок",["M4-22"]="Книга рецептов Варли",["M4-28"]="Выбор блюда и автоготовка",["M4-4"]="Приручение, сытость • хост",["M4-10"]="Время верхом • хост"
 }
 local ext={
  ["0"]="Управление макросами",["1"]="Сортировка экипировки",["2"]="Поворот камеры",["3"]="Быстрая смена предмета",["4"]="Предупреждения об атаках",["5"]="Просмотр свёртков",["6"]="Убрать снег с земли",["7"]="Быстрый перенос предметов",["8"]="Автобег",["9"]="Значок бифало",["10"]="Сезон и лунный цикл",["11"]="Повтор готовки (нужен 8)",["12"]="Очередь действий (нужен 8)",["13"]="Быстрый выбор заклинаний",["14"]="Перевод чата",["15"]="Вспашка (сторонняя)",["16"]="Тревога пожара",["17"]="Здоровье существ",["18"]="Телепорт Виноны",["19"]="Фиксация цели",["20"]="Управление миникартой",["21"]="Привязка бифало (нужен 8)",["22"]="Радиус яркоцвета",["23"]="Смена стороны",["24"]="Группировка предметов",["25"]="Защита своего бифало",["26"]="Расширенный чат",["27"]="Разметка посадки инжира",["28"]="Убрать эффекты безумия",["29"]="Убрать оттенок очков",["30"]="Часы Ванды",["31"]="Отступление Ванды",["32"]="Бесконечный граммофон",["33"]="Быстрый телепорт",["34"]="Не атаковать Абигейл",["35"]="Уведомления дронов WX",["36"]="Отметка корпуса WX",["37"]="Отключить речь мермов",["M1"]="Вернуть мермов домой",["M2"]="Защита WINbot",["M4"]="Открытие консоли",["M5"]="Скрыть интерфейс",["M6"]="Отдалить камеру",["M7"]="Температура персонажа",["M8"]="Сохранить мир",["M9"]="Макросы в браузере",["M10"]="Очистить историю консоли",["T1"]="Тест: бессмертие и крафт",["T2"]="Тест бифало",["T3"]="Удаление глазоцвета",["T4"]="Смена персонажа",["T5"]="Отладка браузера"
@@ -409,7 +411,7 @@ local extras={
  ["Optional Spawn 67 Moon Rock Idols"]="Создать лунные идолы",
  ["Remove nearby idols"]="Убрать ближайшие идолы"
 }
-local icons={["M4-23"]="cane",["M4-25"]="perogies",["M4-1"]="deerclops_eyeball",["M4-6"]="spear",["M4-7"]="jellybeans",["17"]="healingsalve",["M4-3"]="lantern",["M4-8"]="lightbulb",["M4-11"]="minerhat",["M4-9"]="torch",["M4-12"]="pocketwatch_recall",["M4-16"]="backpack",["M4-24"]="fishingrod",["M4-17"]="farm_hoe",["M4-18"]="seeds",["M4-19"]="gardeneerhat",["M4-2"]="cookpot",["M4-20"]="cookbook",["M4-5"]="meatballs",["M4-22"]="portablecookpot_item",["M4-4"]="beef_bell",["M4-10"]="saddle_basic"}
+local icons={["M4-23"]="cane",["M4-25"]="perogies",["M4-1"]="deerclops_eyeball",["M4-6"]="spear",["M4-7"]="jellybeans",["17"]="healingsalve",["M4-3"]="lantern",["M4-8"]="lightbulb",["M4-11"]="minerhat",["M4-9"]="torch",["M4-12"]="pocketwatch_recall",["M4-16"]="backpack",["M4-24"]="fishingrod",["M4-17"]="farm_hoe",["M4-18"]="seeds",["M4-19"]="gardeneerhat",["M4-2"]="cookpot",["M4-20"]="cookbook",["M4-5"]="meatballs",["M4-22"]="portablecookpot_item",["M4-28"]="meatballs",["M4-4"]="beef_bell",["M4-10"]="saddle_basic"}
 local function txt(parent,x,y,n,str,col)
  local t=parent:AddChild(Text(CHATFONT or UIFONT,n,str));t:SetPosition(x,y,0);t:SetClickable(false);t:SetColour(unpack(col or {.97,.91,.79,1}));return t
 end
@@ -578,6 +580,17 @@ end
 local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring(e)) end end,"GET")
 return
 end
+if k=="kitchen" then
+local p=ThePlayer
+if not p then return end
+p._mqkitchenreq=(p._mqkitchenreq or 0)+1;local token=p._mqkitchenreq
+TheSim:GetPersistentString("mq_kitchen",function(ok,t)
+ if ThePlayer~=p or p._mqkitchenreq~=token then return end
+ local a,e=pcall(function() assert(ok and t,"Обнови QoL до R16");assert(loadstring(t))()(on) end)
+ if not a then Networking_SystemMessage(tostring(e)) end
+end)
+return
+end
 if ({till=true,farm=true,crop=true,smartpot=true,book=true})[k] then
 TheSim:GetPersistentString((k=="farm" or k=="crop") and "mq7_plant" or "mq7_pack",function(ok,t)
 local a,e=pcall(function() assert(ok and t,"Farm QoL: reopen v1.7");assert(loadstring(t))()(k,on) end)
@@ -629,7 +642,7 @@ return set
 end
 local function editing() return rawget(_G,'MW_BP_SCREEN')~=nil end
 local function actionready()
- if p._mqpause or p:HasTag('playerghost') or editing() or TheFrontEnd:GetActiveScreen()~=p.HUD or (p._mq7 and p._mq7.farmoptions) then return nil end
+ if p._mqpause or p:HasTag('playerghost') or editing() or TheFrontEnd:GetActiveScreen()~=p.HUD or (p._mq7 and p._mq7.farmoptions) or (p._mqkitchen and (p._mqkitchen.active or p._mqkitchen.options)) then return nil end
  local inv=p.replica.inventory;local pc=p.components.playercontroller
  if not inv or not pc or not pc:IsEnabled() or pc:IsBusy() or pc:IsDoingOrWorking() or pc.placer or pc.deployplacer or inv:GetActiveItem() or inv:IsHeavyLifting() or p:GetBufferedAction() then return nil end
  local a=p._mq178r
@@ -1048,6 +1061,10 @@ local function installMenuButton(p)
 end
 local function launch()
  local p=ThePlayer
+ p._mqkitchenreq=(p._mqkitchenreq or 0)+1
+ local kitchen=p._mqkitchen
+ if kitchen then kitchen.active=false;kitchen.options=false;if kitchen.task then kitchen.task:Cancel() end;for _,w in ipairs({kitchen.root,kitchen.panel}) do if w and w.inst and w.inst:IsValid() then w:Kill() end end end
+ p._mqkitchen=nil;p._mq4kitchen=nil
  local restorelight=p._mq4 and p._mq4.lighttask~=nil
  local restorefuel=p._mq4 and p._mq4.fueltask~=nil
  local restoregather=p._mq6 and p._mq6.gathertask~=nil
@@ -1093,7 +1110,7 @@ local function launch()
   p._mq178r=nil
  end
  if p and p._mq178_requests then for k,v in pairs(p._mq178_requests) do p._mq178_requests[k]=v+1 end end
- Networking_SystemMessage("QoL 1.7.8 R15: стабильная автоматизация")
+ Networking_SystemMessage("QoL 1.7.8 R16: умная кухня")
  TheSim:SetPersistentString("mq4_pack",s,false,function()
   local ok,err=pcall(function()
    installMenuButton(ThePlayer)
@@ -1113,9 +1130,10 @@ local token={}
 rawset(_G,"MQ4_BOOT_TOKEN",token)
 local base="https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./"
 local modules={
- {"mq6_pack","2b72f94967c477d61b0eb9698cb46dd130fedf40/client_qol_stable_r15.lua"},
- {"mq7_pack","8bacedeb00e689086ad204dcda567e555db0b7f6/farm_warly_stable_r15.lua"},
- {"mq7_plant","40c31dc173e964e80e7417c0c671382e405d8e14/farm_plant_stable_r15.lua"},
+ {"mq6_pack","ee29603bb9217ab4f0d718bf1e5e71645dad89bf/client_qol_kitchen_r16.lua"},
+ {"mq7_pack","0cfd1421ccebd4310d96ddb2c2ab397331780339/farm_warly_kitchen_r16.lua"},
+ {"mq7_plant","17647df3d14e3d2580512785e055a290deb16ed5/farm_plant_kitchen_r16.lua"},
+ {"mq_kitchen","6ac925385a6189be11043f14a1b372e15ef58d3b/smart_kitchen_r16.lua"},
 }
 local function still()
  return rawget(_G,"MQ4_BOOT_TOKEN")==token and ThePlayer==bootplayer and bootplayer and bootplayer:IsValid() and bootplayer.HUD
