@@ -143,9 +143,9 @@ return function(on)
   return available(e) and e.replica.container and e.replica.container:IsOpenedBy(p)
  end
  local function openedpot()
-  local best,d
-  for e in pairs(inv():GetOpenContainers() or {}) do
-   if pots[e.prefab] and isopen(e) and e.replica.container:IsEmpty() then
+  local best,d;local i=inv();if not i then return nil end
+  for e in pairs(i:GetOpenContainers() or {}) do
+   if pots[e.prefab] and isopen(e) and e.replica.container:IsEmpty() and not e.replica.container:IsBusy() and not e.replica.container:IsReadOnlyContainer() then
     local x=p:GetDistanceSqToInst(e);if not d or x<d then best,d=e,x end
    end
   end
@@ -250,7 +250,7 @@ return function(on)
   end
   for j,v in ipairs(sortlabels) do sortbtn[j].image:SetTint(v[1]==S.sort and .35 or .24,v[1]==S.sort and .43 or .19,.16,1) end
   local x=S.found[S.selected]
-  if not x then selectname:SetString("Выбери блюдо");setart("cookpot");ingredients:SetString("");ingredients2:SetString("");stats:SetString("");return end
+  if not x then selectname:SetString("Выбери блюдо");setart("cookpot");ingredients:SetString("");ingredients2:SetString("");stats:SetString("");quantity:SetString("Порций: —");return end
   S.qty=math.max(1,math.min(40,x.qty,S.qty))
   selectname:SetString(name(x.name));setart(x.name)
   ingredients:SetString(name(x.list[1]).." + "..name(x.list[2]))
@@ -261,6 +261,7 @@ return function(on)
  select=function(n) S.selected=n;S.qty=1;refresh() end
  open=function()
   if S.active then say("Сначала останови готовку");return end
+  local f=p._mq7;if f and f.farmoptions then say("Закрой панель огорода");return end
   S.options=true;panel:Show();S.sig=nil;S.job=nil;S.found={};S.selected=nil;S.page=1;refresh()
  end
  local function idle(pc)
@@ -285,7 +286,7 @@ return function(on)
   return true
  end
  stop=function(msg)
-  S.active=false;S.pending=nil;S.phase=nil;S.job=nil;S.next=0
+  S.active=false;S.pending=nil;S.phase=nil;S.job=nil;S.next=0;S.paused=nil
   quicktext:SetString("Откр.");say(msg or "Остановлено")
  end
  start=function()
@@ -297,6 +298,7 @@ return function(on)
   if auto and auto.fishing and auto.fishing.active then say("Останови рыбалку");return end
   local pot=openedpot();local x=S.found[S.selected]
   if not pot or not x or pot~=S.pot then say("Открой пустой казан и выбери блюдо");return end
+  if S.job then say("Дождись завершения подбора");return end
   if not idle(p.components.playercontroller) then say("Освободи руки и остановись");return end
   local _,stock=sources();local qty=capacity(stock,counts(x.list))
   if qty<S.qty then S.sig=nil;say("Запасы изменились");return end
@@ -331,7 +333,7 @@ return function(on)
     S.phase="open";S.loaded={}
    end
   elseif q.kind=="open" then yes=isopen(S.pot);if yes then S.phase="fill" end end
-  if yes then S.pending=nil;S.next=now+.25
+  if yes then S.pending=nil;S.next=now+.35
   elseif now>=q.deadline then stop("Нет подтверждения: проверь казан") end
   return true
  end
@@ -370,7 +372,8 @@ return function(on)
   end
   if now<S.next then return end
   local c=S.pot.replica.container;local pc=p.components.playercontroller
-  if not c then stop("Нет доступа к казану");return end
+  if S.phase=="cooking" and not S.pot:HasTag("donecooking") and c and c:CanBeOpened() then stop("Готовка прервана");return end
+  if not c or c:GetNumSlots()~=4 or c:AcceptsStacks() then stop("Нет доступа к обычному казану");return end
   if checkpending(now,i,c) then return end
   if not idle(pc) then return end
   if S.phase=="cooking" then
