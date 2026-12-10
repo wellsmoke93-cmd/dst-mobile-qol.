@@ -221,9 +221,11 @@ return function(on)
  local root=p.HUD:AddChild(W("KitchenAnchor"));S.root=root
  root:SetHAnchor(ANCHOR_LEFT);root:SetVAnchor(ANCHOR_TOP);root:SetPosition(0,0,0)
  local w=root:AddChild(W("KitchenQuick"));w:SetPosition(180,-245,0);w.MW_bs=1;w._mq4present=true;p._mq4kitchen=w
- rect(w,0,0,330,92,.18,.12,.20,.96);rect(w,0,44,330,3,.80,.52,.65,1)
+ rect(w,0,-12,330,116,.18,.12,.20,.96);rect(w,0,44,330,3,.80,.52,.65,1)
  art(w,"cookpot",-137,9,47)
  local mainstatus=txt(w,0,-24,22,"Открой пустой казан",312)
+ local stage=txt(w,0,-49,19,"",312)
+ S.progressbar=rect(w,-162,-68,1,4,.65,.83,.68,1)
  local panel=p.HUD:AddChild(W("KitchenOptions"));S.panel=panel
  panel:SetHAnchor(ANCHOR_MIDDLE);panel:SetVAnchor(ANCHOR_MIDDLE);panel:SetPosition(0,0,0);panel:SetScaleMode(SCALEMODE_PROPORTIONAL);panel:Hide()
  rect(panel,0,0,1080,620,.14,.09,.16,.98);rect(panel,0,307,1080,5,.84,.57,.72,1)
@@ -264,13 +266,13 @@ return function(on)
  button(panel,175,-157,76,44,"−",function() S.qty=math.max(1,S.qty-1);refresh() end)
  button(panel,302,-157,112,44,"Макс.",function() local x=S.found[S.selected];if x then S.qty=math.min(100,x.qty);refresh() end end)
  button(panel,429,-157,76,44,"+",function() local x=S.found[S.selected];if x then S.qty=math.min(100,x.qty,S.qty+1);refresh() end end)
+ local nextpreview=0;local previewpots=0
  local limits={1,4,8,10};local li=4
  local _,lt=button(panel,174,-208,132,46,"Казаны: 10",function()
-  li=li%#limits+1;S.limit=limits[li];limittext:SetString("Казаны: "..S.limit);refresh()
+  li=li%#limits+1;S.limit=limits[li];limittext:SetString("Казаны: "..S.limit);nextpreview=0;refresh()
  end);limittext=lt
  local _,go=button(panel,385,-208,274,54,"ГОТОВИТЬ",function() start() end)
  local potinfo=txt(panel,302,-252,22,"Радиус: 4 тайла",420)
- local nextpreview=0;local previewpots=0
  local function sortval(a) return S.sort=="qty" and a.qty or (a.r[S.sort] or 0) end
  refresh=function()
   if not S.options then return end
@@ -337,11 +339,14 @@ return function(on)
   return n
  end
  local function progress(msg)
-  say(S.done.."/"..S.target.." • казаны "..working().."/"..#S.work.." • "..msg)
+  local n=working();mainstatus:SetString(S.done.."/"..S.target.."  •  Казаны "..n.."/"..#S.work)
+  status:SetString(msg)
+  stage:SetString(msg)
+  if S.progressbar then local a=math.max(1,326*S.done/math.max(1,S.target));S.progressbar:ScaleToSize(a,4);S.progressbar:SetPosition(-163+a/2,-68,0) end
  end
  stop=function(msg)
   S.active=false;S.pending=nil;S.job=nil;S.next=0;S.paused=nil;S.focus=nil
-  quicktext:SetString("Откр.");say(msg or "Остановлено")
+  quicktext:SetString("Откр.");stage:SetString("");S.progressbar:ScaleToSize(1,4);say(msg or "Остановлено")
  end
  start=function()
   if S.active then return end
@@ -459,7 +464,8 @@ return function(on)
   local e=j.e;local c=e.replica.container
   if j.phase=="ready" then
    if i:IsFull() then progress("освободи сумку");return end
-   if scene(pc,e,ACTIONS.HARVEST) then S.pending={job=j,kind="harvest",before=total(i,S.recipe.name),deadline=approachdeadline(e,now)};progress("сбор")
+   local before=total(i,S.recipe.name)
+   if scene(pc,e,ACTIONS.HARVEST) then S.pending={job=j,kind="harvest",before=before,deadline=approachdeadline(e,now)};progress("сбор")
    else stop("Не удалось собрать блюдо") end;return
   end
   if S.started>=S.target then return end
