@@ -14,7 +14,7 @@ stop(k..'task');Q[k..'task']=p:DoPeriodicTask(dt,function()
  if not ok then
   stop(k..'task')
   if k=='farm' then Q.farmmode=0;Q.smartplan=nil else Q.preview=nil end
-  kill(Q[k..'root']);Q[k..'root']=nil;p['_mq4farm'..k]=nil
+  kill(Q[k..'root']);kill(Q[k..'overlay']);Q[k..'root']=nil;Q[k..'overlay']=nil;p['_mq4farm'..k]=nil
   say(k..': '..tostring(e))
  end
 end,0)
@@ -451,18 +451,21 @@ block(quick,0,40,310,3,.68,.51,.28,1)
 local b,set=button(quick,'seeds',-123,0,function() end)
 local go,gotext=touch(quick,'ПУСК',81,0,124,62,function() if startstop then startstop() end end)
 local toggle,toggletext=touch(quick,'Огород',-24,0,130,62,function() end)
-local full=w:AddChild(W('FarmOptions'));full:SetPosition(10,245,0);full:Hide()
-block(full,0,0,570,320,.10,.085,.06,.98)
-block(full,0,157,570,4,.72,.56,.31,1)
-text(full,'ОГОРОД',-170,123,30)
-local close=touch(full,'Свернуть',197,123,146,42,function() expanded=false;full:Hide() end)
+local full=p.HUD:AddChild(W('FarmOptions'));Q[k..'overlay']=full
+full:SetHAnchor(ANCHOR_MIDDLE);full:SetVAnchor(ANCHOR_MIDDLE);full:SetPosition(0,0,0);full:SetScaleMode(SCALEMODE_PROPORTIONAL);full:Hide()
+block(full,0,0,912,454,.09,.075,.05,.99)
+block(full,0,224,912,5,.72,.56,.31,1)
+block(full,-156,-8,570,355,.14,.115,.08,1)
+block(full,290,-8,302,355,.14,.115,.08,1)
+text(full,'ОГОРОД',-320,193,35)
+local close=touch(full,'Закрыть',357,193,158,48,function() expanded=false;full:Hide() end)
 local choicesbtn={}
 local function highlight(btn,on)
  if btn and btn.image then btn.image:SetTint(on and .32 or .23,on and .43 or .18,on and .23 or .12,1) end
 end
 for j,o in ipairs(choices) do
  local idx=j;local col=(j-1)%2;local row=math.floor((j-1)/2)
- local bb,tt=touch(full,o[2],-140+col*280,70-row*54,260,48,function()
+ local bb,tt=touch(full,o[2],-298+col*280,132-row*65,260,56,function()
   if not reset or not selectmode then return end
   if mode>0 then return end
   reset();choice=idx;selectmode()
@@ -471,19 +474,92 @@ for j,o in ipairs(choices) do
  local bind=rawget(_G,'MQ4_ICON_BIND');if bind then pcall(bind,bb,o[4],-108,0,30) end
  choicesbtn[j]=bb
 end
-text(full,'Тайлы',90,-92,23)
+text(full,'Площадь',-18,-66,25)
 local sizesbtn={}
 for j,n in ipairs(sizes) do
- local idx=j;local bb=touch(full,tostring(n),25+(j-1)*76,-130,66,44,function()
+ local idx=j;local bb=touch(full,tostring(n),-91+(j-1)*76,-109,68,48,function()
   if mode>0 or not reset or not selectmode then return end
   reset();sizechoice=idx;selectmode()
  end)
  sizesbtn[j]=bb
 end
 local sizetext=text(quick,'4',-123,-27,19)
+local previewHead=text(full,'План посадки',290,139,27)
+local previewInfo=text(full,'',290,105,22)
+local previewNeed=text(full,'',290,-66,21)
+local previewNote=text(full,'',290,-100,20)
+for _,t in ipairs({previewInfo,previewNeed,previewNote}) do
+ if t.SetRegionSize then t:SetRegionSize(292,32);t:SetHAlign(ANCHOR_MIDDLE) end
+end
+local dots={}
+for j=1,10 do
+ local holder=full:AddChild(W('PreviewCrop'..j));holder:SetClickable(false);holder:Hide()
+ block(holder,0,0,40,40,.28,.23,.16,1)
+ local setart=art(holder,'seeds',0,0,35,false)
+ dots[j]={w=holder,set=setart}
+end
+local fieldgrid=block(full,290,15,144,144,.20,.15,.095,1);fieldgrid:Hide()
+local previewSignature,previewJob,previewPlan,previewWhy
+local function resetpreview()
+ previewSignature=nil;previewJob=nil;previewPlan=nil;previewWhy=nil
+ for _,d in ipairs(dots) do d.w:Hide() end;fieldgrid:Hide()
+end
+local fullgo,fullgotext=touch(full,'ПУСК',-155,-161,516,48,function() if startstop then startstop() end end)
+local function previewupdate(x,z)
+ local o=choices[choice]
+ local rawcount=0
+ if o[5]=='seeds' then
+  eachitem(function(e) if e.prefab=='seeds' then rawcount=rawcount+stack(e) end end)
+  local inv=inventory();local a=inv and inv:GetActiveItem();if a and a.prefab=='seeds' then rawcount=rawcount+stack(a) end
+ end
+ local season=({autumn='Осень',winter='Зима',spring='Весна',summer='Лето'})[TheWorld.state.season] or ''
+ previewHead:SetString(season..' • '..scope..' тайл.')
+ if o[1]~=4 then
+  resetpreview()
+  previewInfo:SetString(o[2]);previewNeed:SetString(o[5]=='seeds' and ('Семян: '..rawcount) or '')
+  previewNote:SetString(o[1]==3 and 'Свободные лунки' or 'На выбранных грядках')
+  return
+ end
+ local map=TheWorld.Map
+ local tx,tz=map:GetTileCoordsAtPoint(x,0,z)
+ if map:GetTileAtPoint(x,0,z)~=WORLD_TILES.FARMING_SOIL then resetpreview();previewInfo:SetString('Встань на грядку');previewNeed:SetString('');previewNote:SetString('');return end
+ local stocknow=stock();local parts={}
+ for n,c in pairs(stocknow) do parts[#parts+1]=n..'='..c end;table.sort(parts)
+ local sig=tx..','..tz..':'..scope..':'..tostring(o[3])..':'..TheWorld.state.season..':'..plotstamp(x,z)..':'..table.concat(parts,',')
+ if sig~=previewSignature then
+  resetpreview();previewSignature=sig
+  local n,pair=scope,o[3];previewJob=coroutine.create(function() return makeplan(n,pair) end)
+ end
+ if previewJob then
+  local ok,pl,why=coroutine.resume(previewJob)
+  if not ok then previewJob=nil;previewWhy='Нет подходящей схемы'
+  elseif coroutine.status(previewJob)=='dead' then previewPlan=pl;previewWhy=why;previewJob=nil end
+ end
+ local pl=previewPlan
+ if not pl then
+  previewInfo:SetString(previewJob and 'Подбираю схему...' or reasonru(previewWhy));previewNeed:SetString('');previewNote:SetString('');return
+ end
+ previewInfo:SetString(pl.perTile..' растений на тайл')
+ local target
+ for id in pairs(pl.tiles) do if not target or id<target then target=id end end
+ local ix,iz=target:match('^(%-?%d+),(%-?%d+)$');ix,iz=tonumber(ix),tonumber(iz)
+ local cx,cy,cz=map:GetTileCenterPoint(ix,iz)
+ if cx and cz then
+  fieldgrid:Show();local j=0
+  for _,e in ipairs(pl.expected or {}) do
+   local ex,ez=map:GetTileCoordsAtPoint(e.x,0,e.z)
+   if ex==ix and ez==iz then j=j+1;local d=dots[j];if d then
+    d.w:SetPosition(290+(e.x-cx)*43,15-(e.z-cz)*43,0);if d.crop~=e.crop then d.crop=e.crop;d.set(e.crop) end;d.w:Show()
+   end end
+  end
+  for k=j+1,#dots do dots[k].w:Hide() end
+ end
+ previewNeed:SetString('Нужно семян: '..#pl.jobs)
+ previewNote:SetString(pl.risk and pl.risk>0 and 'Проверь питательность' or 'Сбалансированная схема')
+end
 local function showoptions()
  expanded=not expanded
- if expanded then full:Show() else full:Hide() end
+ if expanded then full:Show();fullgotext:SetString(mode>0 and 'СТОП' or 'ПУСК') else full:Hide() end
 end
 toggle:SetOnClick(function() if not editing() and TheFrontEnd:GetActiveScreen()==p.HUD then showoptions() end end)
 b:SetOnClick(function() if not editing() and TheFrontEnd:GetActiveScreen()==p.HUD then showoptions() end end)
@@ -503,11 +579,11 @@ set(o[4]);sizetext:SetString(tostring(scope));gotext:SetString('ПУСК');gotex
 end
 startstop=function()
 if editing() or TheFrontEnd:GetActiveScreen()~=p.HUD then return end
-if mode>0 then mode=0;Q.farmmode=0;reset();selectmode();return end
+if mode>0 then mode=0;Q.farmmode=0;reset();selectmode();expanded=false;full:Hide();return end
 local o=choices[choice];scope=sizes[sizechoice];Q.smartscope=scope;Q.smartpair=o[3]
 local chosen=selected();reset();mode=o[1];Q.farmmode=mode;Q.tilling=false
 if mode==3 then seedname=o[5];if not seedname and chosen and chosen:IsValid() and chosen.prefab:match('_seeds$') then seedname=chosen.prefab end end
-expanded=false;full:Hide();t:SetString('Запуск...');gotext:SetString('СТОП');gotext:SetColour(1,.43,.32,1)
+expanded=false;full:Hide();resetpreview();t:SetString('Запуск...');gotext:SetString('СТОП');gotext:SetColour(1,.43,.32,1)
 if mode>0 then local x,y,z=p.Transform:GetWorldPosition();local tx,tz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);manualtile=tx..','..tz;if TheWorld.Map:GetTileAtPoint(x,y,z)~=WORLD_TILES.FARMING_SOIL then finish('Встань на грядку');return end end
 end
 selectmode()
@@ -661,6 +737,7 @@ local tiles=farmtiles(x,y,z)
 if mode>0 and Q.farmmode==0 then mode=0;reset();selectmode() end
 show(w,#near>0 or #tiles>0 or mode>0 or expanded)
 if not playing() and expanded then expanded=false;full:Hide() end
+if expanded and playing() and mode==0 then previewupdate(x,z) end
 if mode==0 then gotext:SetString('ПУСК');return end
 if not playing() then if pending then pending.deadline=GetTime()+9 end;return end
 if mode==3 and playing() and not seedname then local i=selected();if isseed(i) and i.prefab~='seeds' then seedname=i.prefab end end
