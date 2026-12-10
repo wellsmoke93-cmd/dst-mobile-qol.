@@ -259,7 +259,7 @@ return function(key,on,restoreoff)
    S.swapitem=e;S.swaptime=now
   end
   local function intent(pc)
-   if not S.active or farm() or active("fishing") or p._mqpause or (p._mqkitchen and (p._mqkitchen.active or p._mqkitchen.options)) or not pc:IsEnabled() or rawget(_G,"MW_BP_SCREEN") or TheFrontEnd:GetActiveScreen()~=p.HUD or (p._mq7 and p._mq7.farmoptions) then return end
+   if not S.active or farm() or active("fishing") or p._mqpause or (p._mqkitchen and (p._mqkitchen.active or p._mqkitchen.options or p._mqkitchen.guideOpen)) or not pc:IsEnabled() or rawget(_G,"MW_BP_SCREEN") or TheFrontEnd:GetActiveScreen()~=p.HUD or (p._mq7 and p._mq7.farmoptions) then return end
    local i=inventory();if not i or i:GetActiveItem() or i:IsHeavyLifting() then return end
    if p.replica.rider and p.replica.rider:IsRiding() then return end
    S.attackuntil=GetTime()+.32
@@ -574,7 +574,7 @@ return function(key,on,restoreoff)
   local ok,err=pcall(function()
    if ThePlayer~=p or not valid() or not S.active then if S.task then S.task:Cancel();S.task=nil end;return end
    local now=GetTime()
-   local blocked=p._mqpause or (p._mqkitchen and (p._mqkitchen.active or p._mqkitchen.options)) or p:HasTag("playerghost") or TheFrontEnd:GetActiveScreen()~=p.HUD or rawget(_G,"MW_BP_SCREEN") or (p._mq7 and p._mq7.farmoptions)
+   local blocked=p._mqpause or (p._mqkitchen and (p._mqkitchen.active or p._mqkitchen.options or p._mqkitchen.guideOpen)) or p:HasTag("playerghost") or TheFrontEnd:GetActiveScreen()~=p.HUD or rawget(_G,"MW_BP_SCREEN") or (p._mq7 and p._mq7.farmoptions)
    if blocked then
     S.pausedat=S.pausedat or now
     status(p._mqpause and "Пауза" or "Close menu");return
@@ -902,7 +902,7 @@ return function(k,on,restoreoff)
   tick(k,.07,function()
    if mode==0 then return end
    local now=GetTime()
-   if not playing() or p._mqpause or (p._mqkitchen and (p._mqkitchen.active or p._mqkitchen.options)) then
+   if not playing() or p._mqpause or (p._mqkitchen and (p._mqkitchen.active or p._mqkitchen.options or p._mqkitchen.guideOpen)) then
     if pending then pending.deadline=now+3 end;return
    end
    local farm=p._mq7;if farm and (farm.tilling or farm.farmoptions or (farm.farmmode or 0)>0) then if pending then pending.deadline=now+3 end;return end
