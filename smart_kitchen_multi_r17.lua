@@ -220,7 +220,7 @@ return function(on)
  end
  local root=p.HUD:AddChild(W("KitchenAnchor"));S.root=root
  root:SetHAnchor(ANCHOR_LEFT);root:SetVAnchor(ANCHOR_TOP);root:SetPosition(0,0,0)
- local w=root:AddChild(W("KitchenQuick"));w:SetPosition(180,-245,0);w.MW_bs=1;w._mq4present=true;p._mq4kitchen=w
+ local w=root:AddChild(W("KitchenQuick"));w:SetPosition(180,-62,0);w.MW_bs=1;w._mq4present=true;p._mq4kitchen=w
  rect(w,0,-12,330,116,.18,.12,.20,.96);rect(w,0,44,330,3,.80,.52,.65,1)
  art(w,"cookpot",-137,9,47)
  local mainstatus=txt(w,0,-24,22,"Открой пустой казан",312)
@@ -245,7 +245,7 @@ return function(on)
  local function close() S.options=false;panel:Hide() end
  button(panel,454,268,142,50,"Закрыть",close)
  button(w,-10,13,145,48,"Кухня",function() open() end)
- local _,quicktext=button(w,111,13,94,48,"Откр.",function() if S.active then stop("Остановлено • блюда в казанах") else open() end end)
+ local _,quicktext=button(w,111,13,94,48,"Откр.",function() if S.active then stop("Стоп • проверь казаны") else open() end end)
  local sortlabels={{"hunger","Сытость"},{"health","Здоровье"},{"sanity","Рассудок"},{"qty","Порции"}}
  local sortbtn={}
  for j,v in ipairs(sortlabels) do
@@ -268,10 +268,10 @@ return function(on)
  button(panel,429,-157,76,44,"+",function() local x=S.found[S.selected];if x then S.qty=math.min(100,x.qty,S.qty+1);refresh() end end)
  local nextpreview=0;local previewpots=0
  local limits={1,4,8,10};local li=4
- local _,lt=button(panel,174,-208,132,46,"Казаны: 10",function()
+ local _,lt=button(panel,174,-208,146,46,"Казаны: 10",function()
   li=li%#limits+1;S.limit=limits[li];limittext:SetString("Казаны: "..S.limit);nextpreview=0;refresh()
  end);limittext=lt
- local _,go=button(panel,385,-208,274,54,"ГОТОВИТЬ",function() start() end)
+ local _,go=button(panel,385,-208,264,54,"ГОТОВИТЬ",function() start() end)
  local potinfo=txt(panel,302,-252,22,"Радиус: 4 тайла",420)
  local function sortval(a) return S.sort=="qty" and a.qty or (a.r[S.sort] or 0) end
  refresh=function()
