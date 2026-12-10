@@ -798,7 +798,6 @@ local nexttry=0
 tick('lighttask',.75,function()
 if not TheWorld.state.isnight or GetTime()<nexttry then return end
 local pc,inv=actionready();if not pc or inv:GetEquippedItem(EQUIPSLOTS.HANDS) then return end
-local farm=p._mq7;if farm and (farm.tilling or (farm.farmmode or 0)>0) then return end
 local best,score
 local function scan(items)
  for _,i in pairs(items or {}) do
@@ -910,7 +909,6 @@ local lamps={lantern=true};local fuels={lightbulb=1,fireflies=2}
 local last=0
 tick('fueltask',1,function()
 local pc,inv=actionready();if not pc then return end
-local farm=p._mq7;if farm and (farm.tilling or (farm.farmmode or 0)>0) then return end
 local lamp=inv:GetEquippedItem(EQUIPSLOTS.HANDS);if not lamp or not lamps[lamp.prefab] then return end
 local n
 local f=lamp.components and lamp.components.fueled
