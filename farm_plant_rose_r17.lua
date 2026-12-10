@@ -436,7 +436,7 @@ clear()
 if k=='farm' then Q.farmmode=0;Q.smartplan=nil;Q.preview=nil;Q.farmoptions=false elseif k=='crop' then Q.preview=nil end
 if not on then say(k..' off');return end
 if k=='farm' then
-local w=panel(225,120);local style=rawget(_G,"MQ4_THEME_CARD");if style then pcall(style,w,0,15,330,160) end;local t=text(w,'Готово к запуску',0,-44,23)
+local w=panel(190,275);local style=rawget(_G,"MQ4_THEME_CARD");if style then pcall(style,w,0,15,330,160) end;local t=text(w,'Готово к запуску',0,-44,23)
 local mode=0;local modes={'Стоп','Уход','Урожай','Посадка','Умная посадка','Полив'}
 local choice=1
 -- Ordinary seeds never enter the nutrient-combination solver.
