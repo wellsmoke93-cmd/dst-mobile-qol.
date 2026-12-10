@@ -1,4 +1,4 @@
--- DST Mobile QoL 4: bootstrap v1.7.8 (21 commands, grouped Russian mobile UI R14)
+-- DST Mobile QoL 4: bootstrap v1.7.8 (21 commands, coordinated automation R15)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 -- Presentation helpers only: no server-side health or gameplay changes.
 local function installPresentation(p)
@@ -536,7 +536,15 @@ function CS:BuildQoL()
  local r=self.root
  rect(r,0,0,1230,690,{.12,.095,.065,1});rect(r,0,341,1230,5,{.69,.53,.28,1})
  txt(r,-375,301,37,"DST • ПАНЕЛЬ QoL",{1,.88,.58,1})
- self.subtitle=txt(r,220,301,26,"")
+ self.subtitle=txt(r,250,301,23,"")
+ local function pausestate() return ThePlayer and ThePlayer._mqpause==true end
+ local _,pt=btn(r,-17,301,190,52,pausestate() and "Продолжить" or "Пауза всего",function()
+  if not ThePlayer then return end
+  ThePlayer._mqpause=not ThePlayer._mqpause
+  self.pausetext:SetString(pausestate() and "Продолжить" or "Пауза всего")
+  self:Msg(pausestate() and "Автоматизация на паузе." or "Автоматизация возобновлена.")
+ end,{.35,.27,.15,1})
+ self.pausetext=pt
  btn(r,527,301,146,52,"Закрыть",function() if TheFrontEnd:GetActiveScreen()==self then TheFrontEnd:PopScreen() end end,{.40,.22,.17,1})
  self.tabs={}
  for i,g in ipairs(groups) do local idx=i
@@ -620,6 +628,19 @@ set(prefab)
 return set
 end
 local function editing() return rawget(_G,'MW_BP_SCREEN')~=nil end
+local function actionready()
+ if p._mqpause or p:HasTag('playerghost') or editing() or TheFrontEnd:GetActiveScreen()~=p.HUD or (p._mq7 and p._mq7.farmoptions) then return nil end
+ local inv=p.replica.inventory;local pc=p.components.playercontroller
+ if not inv or not pc or not pc:IsEnabled() or pc:IsBusy() or pc:IsDoingOrWorking() or pc.placer or pc.deployplacer or inv:GetActiveItem() or inv:IsHeavyLifting() or p:GetBufferedAction() then return nil end
+ local a=p._mq178r
+ if a and a.heal and a.heal.wait then return nil end
+ return pc,inv
+end
+local function netid(e)
+ if not e or not e.Network then return nil end
+ local ok,id=pcall(function() return e.Network:GetNetworkID() end)
+ return ok and type(id)=='number' and id>0 and id or nil
+end
 local function visible(w,hasdata)
 w._mq4present=not not hasdata
 if hasdata or editing() then w:Show() else w:Hide() end
@@ -674,7 +695,7 @@ h.OnSystemMessage=h._mq5hook
 end
 local function server(key,period,prefix,scan)
 local code='if p.'..key..' then p.'..key..':Cancel();p.'..key..'=nil end;'
-if scan then code=code..'local function scan() '..scan..' end;local last,lastsent; p.'..key..'=p:DoPeriodicTask('..period..',function() local ok,m=pcall(scan);if not ok then m="error:"..tostring(m);p.'..key..':Cancel();p.'..key..'=nil end;if m~=last or ('..tostring(prefix:sub(1,4)=='M5X:' and prefix~='M5X:food:')..' and m~="none" and m~="" and (not lastsent or GetTime()-lastsent>=5)) then last=m;lastsent=GetTime();TheNet:SystemMessage('..string.format('%q',prefix)..'..m) end end,0)' end
+if scan then code=code..'local function scan() '..scan..' end;local last,lastsent; p.'..key..'=p:DoPeriodicTask('..period..',function() local ok,m=pcall(scan);if not ok then m="error:"..tostring(m);p.'..key..':Cancel();p.'..key..'=nil end;if m~=last or ('..tostring(prefix~='M5X:food:')..' and m~="none" and m~="" and (not lastsent or GetTime()-lastsent>=5)) then last=m;lastsent=GetTime();TheNet:SystemMessage('..string.format('%q',prefix)..'..m) end end,0)' end
 remote(code)
 end
 local function watchdog(w)
@@ -691,13 +712,13 @@ w.fill=w:AddChild(require('widgets/image')('images/ui.xml','white.tex'));w.fill:
 w.title=text(w,32,'',HEADERFONT);w.title:SetPosition(0,12,0);w.title:SetColour(.94,.8,.55,1)
 w.hp=text(w,25,'');w.hp:SetPosition(0,-12,0)
 function w:recv(m)
-self.got=true
+self.got=true;self.last=GetTime()
 local n,a,b,id=m:match('^([^|]+)|(%d+)|(%d+)|(%d+)$')
 if not n then self.id=nil;self:Hide();if m:sub(1,6)=='error:' then note(m) end;return end
 self.goal=math.min(1,tonumber(a)/math.max(1,tonumber(b)));if self.id~=id then self.v=self.goal end;self.id=id
 self.title:SetString(name(n));self.hp:SetString(a..' / '..b);local l=500*self.v;self.fill:SetSize(math.max(1,l),20);self.fill:SetPosition((l-500)/2,-12,0);self:Show()
 end
-tick('anim',.05,function() if w.id then w.v=w.v+(w.goal-w.v)*.24;local l=500*w.v;w.fill:SetSize(math.max(1,l),20);w.fill:SetPosition((l-500)/2,-12,0) end end)
+tick('anim',.05,function() if w.id and GetTime()-(w.last or 0)>12 then w.id=nil;w:Hide() end;if w.id then w.v=w.v+(w.goal-w.v)*.24;local l=500*w.v;w.fill:SetSize(math.max(1,l),20);w.fill:SetPosition((l-500)/2,-12,0) end end)
 server('_bossTask',.5,'M4B:',[=[local x,y,z=p.Transform:GetWorldPosition();local b,k;local mini={warg=true,spat=true,leif=true,leif_sparse=true,spiderqueen=true,lordfruitfly=true};for _,e in ipairs(TheSim:FindEntities(x,y,z,30,{'_combat'},{'INLIMBO','player'})) do local h=e.components.health;if h and not h:IsDead() and (e:HasTag('epic') or mini[e.prefab]) then local q=p:GetDistanceSqToInst(e);if (p.components.combat and p.components.combat.target==e) or e.components.combat.target==p then q=q-1000 end;if not k or q<k then b,k=e,q end end end;if not b then return 'none' end;local h=b.components.health;return string.format('%s|%.0f|%.0f|%d',b.prefab,h.currenthealth,h.maxhealth,b.GUID)]=]);watchdog(w)
 elseif k=='beef' then
 cancel(Q,'beefvis')
@@ -716,7 +737,7 @@ vals[i]=text(w,32,'--');vals[i]:SetPosition(x,-72,0)
 end
 w.hasdata=false
 function w:recv(m)
-self.got=true
+self.got=true;self.last=GetTime()
 local a,b,c=m:match('^Tame ([%d%.]+)%% | Obey ([%d%.]+)%%\nFood ([%d%.]+)%%$')
 self.hasdata=a~=nil
 local v={tonumber(a),tonumber(b),tonumber(c)}
@@ -729,7 +750,7 @@ if m:sub(1,6)=='error:' then note(m) end
 visible(self,self.hasdata)
 end
 register(w,'_mq4beef2');visible(w,false)
-tick('beefvis',.5,function() visible(w,w.hasdata) end)
+tick('beefvis',.5,function() if w.hasdata and GetTime()-(w.last or 0)>12 then w.hasdata=false end;visible(w,w.hasdata) end)
 server('_bs',3,'M4F:',[=[local x,y,z=p.Transform:GetWorldPosition();local b,k;for _,e in ipairs(TheSim:FindEntities(x,y,z,30,{'beefalo'},{'INLIMBO'})) do local c=e.components;if e.prefab=='beefalo' and c.domesticatable and c.hunger and (not c.health or not c.health:IsDead()) then local q=p:GetDistanceSqToInst(e);if e.GetBeefBellOwner and e:GetBeefBellOwner()==p then q=q-1000 end;if p.components.rider and p.components.rider:GetMount()==e then q=q-2000 end;if not k or q<k then b,k=e,q end end end;if not b then return 'none' end;local d=b.components.domesticatable;return string.format('Tame %.2f%% | Obey %.0f%%\nFood %.0f%%',d:GetDomestication()*100,d:GetObedience()*100,b.components.hunger:GetPercent()*100)]=]);watchdog(w)
 elseif k=='cook' then
 cancel(Q,'cooktask');kill(Q.cook);Q.cook=nil;kill(Q.cookroot);Q.cookroot=nil;p._mq4cook=nil;p._mq4cook2=nil
@@ -750,11 +771,11 @@ last=nil;visible(w,false);return
 end
 visible(w,true)
 local names,tags,items={},{},{};local c=pot.replica.container
-for i=1,4 do local b=c:GetItemInSlot(i);if b then local n=alias[b.prefab] or b.prefab;items[#items+1]=n;names[n]=(names[n] or 0)+1;local d=cooking.ingredients[n];if d then for key,v in pairs(d.tags) do tags[key]=(tags[key] or 0)+v end end end end
+for i=1,4 do local b=c:GetItemInSlot(i);if b then local n=alias[b.prefab] or b.prefab;items[#items+1]=n;names[n]=(names[n] or 0)+1;local d=cooking.ingredients[n];if d then for key,v in pairs(d.tags or {}) do tags[key]=(tags[key] or 0)+v end end end end
 local sig=tostring(pot.GUID)..':'..pot.prefab..':'..table.concat(items,',');if last==sig then return end;last=sig
 local out={};if #items==4 then
 local best=-math.huge
-for n,r in pairs(cooking.recipes[pot.prefab] or {}) do local priority=r.priority or 0;if (r.weight or 1)>0 and priority>=best and r.test(pot.prefab,names,tags) then if priority>best then out={};best=priority end;out[#out+1]={n=r.name or n,r=r} end end
+for n,r in pairs(cooking.recipes[pot.prefab] or {}) do local priority=r.priority or 0;local ok,match=pcall(r.test,pot.prefab,names,tags);if (r.weight or 1)>0 and priority>=best and ok and match then if priority>best then out={};best=priority end;out[#out+1]={n=r.name or n,r=r} end end
 table.sort(out,function(a,b) return a.n<b.n end)
 end
 if #items<4 then
@@ -771,13 +792,27 @@ end)
 elseif k=='light' then
 cancel(Q,'lighttask');if not on then note('Auto Light off');return end
 local rank={lantern=1,torch=2,lighter=3}
+local nexttry=0
 tick('lighttask',.75,function()
-if not TheWorld.state.isnight or p:HasTag('playerghost') or editing() or TheFrontEnd:GetActiveScreen()~=p.HUD then return end
-local inv=p.replica.inventory;if not inv or inv:GetEquippedItem(EQUIPSLOTS.HANDS) or inv:GetActiveItem() or inv:IsHeavyLifting() then return end
+if not TheWorld.state.isnight or GetTime()<nexttry then return end
+local pc,inv=actionready();if not pc or inv:GetEquippedItem(EQUIPSLOTS.HANDS) then return end
+local farm=p._mq7;if farm and (farm.tilling or (farm.farmmode or 0)>0) then return end
 local best,score
-local function scan(items) for _,i in pairs(items or {}) do local r=rank[i.prefab];if r and i:IsValid() and not i:HasTag('fueldepleted') and (not score or r<score) then best,score=i,r end end end
+local function scan(items)
+ for _,i in pairs(items or {}) do
+  if i and i:IsValid() then
+   local r=rank[i.prefab];local eq=i.replica.equippable;local it=i.replica.inventoryitem
+   local cls=it and it.classified;local pct=cls and cls.percentused and cls.percentused:value()
+   if r and eq and eq:EquipSlot()==EQUIPSLOTS.HANDS and not eq:IsRestricted(p) and it and it:IsGrandOwner(p) and not i:HasTag('fueldepleted') and pct~=0 and (not score or r<score) then best,score=i,r end
+  end
+ end
+end
 scan(inv:GetItems());local bag=inv:GetOverflowContainer();if bag then scan(bag:GetItems()) end
-if best then inv:EquipActionItem(best) end
+if best then
+ nexttry=GetTime()+2
+ if pc.ismastersim then p.components.inventory:EquipActionItem(best)
+ elseif RPC.EquipActionItem then SendRPCToServer(RPC.EquipActionItem,best) end
+end
 end)
 
 elseif k=='food' then
@@ -796,7 +831,7 @@ for _,set in pairs(co.recipes or {}) do for n,r in pairs(set) do if type(r)=='ta
 local function suffix(item)
 if not item or not item:IsValid() then return '' end
 local q=ThePlayer and ThePlayer._mq4;if not q or not q.foodvalues then return '' end
-local v=q.foodvalues[item.GUID];local est=false
+local id=netid(item);local v=id and q.foodvalues[id];local est=false
 if not v then v=recipe[item.prefab];est=true end
 if not v then return '' end
 return string.format('\n%sЗд %+.1f  Еда %+.1f  Расс %+.1f',est and '~ ' or '',v[1],v[2],v[3])
@@ -817,7 +852,8 @@ if not i or seen[i] then return end;seen[i]=true
 local e=i.components.edible
 if e and #out<100 then
 local ok,a,b,c=pcall(function() return e:GetHealth(p),e:GetHunger(p),e:GetSanity(p) end)
-if ok and type(a)=='number' and type(b)=='number' and type(c)=='number' then out[#out+1]=string.format('%d,%.1f,%.1f,%.1f;',i.GUID,a,b,c) end
+local nid=i.Network and i.Network:GetNetworkID()
+if ok and type(nid)=='number' and nid>0 and type(a)=='number' and type(b)=='number' and type(c)=='number' then out[#out+1]=string.format('%d,%.1f,%.1f,%.1f;',nid,a,b,c) end
 end
 end
 for _,i in pairs(inv.itemslots or {}) do add(i) end;add(inv:GetActiveItem())
@@ -845,7 +881,11 @@ for i=#Q.damagepop,1,-1 do
 local v=Q.damagepop[i];local t=GetTime()-v.start
 if t>=.85 then kill(v.w);table.remove(Q.damagepop,i)
 else
-local ents=rawget(_G,'Ents');local target=ents and ents[v.id]
+local target=v.target
+if not target or not target:IsValid() then
+ local x,y,z=p.Transform:GetWorldPosition()
+ for _,e in ipairs(TheSim:FindEntities(x,y,z,30,{'_combat'},{'INLIMBO'})) do if netid(e)==v.id then target=e;v.target=e;break end end
+end
 if target and target:IsValid() then
 local x,y,z=target.Transform:GetWorldPosition()
 local ok,sx,sy=pcall(function() return TheSim:GetScreenPos(x,y+1.5,z) end)
@@ -858,7 +898,7 @@ v.w:SetPosition(v.x+(i%3-1)*18,v.y+t*58,0);v.w:SetColour(1,.75,.30,math.min(1,(.
 end
 end
 end)
-remote([=[p._mq5damage=function(_,d) local n=d and d.damageresolved;local t=d and (d.redirected or d.target);if t and type(n)=='number' and n>0 then TheNet:SystemMessage('M5X:damage:'..t.GUID..','..string.format('%.1f',n)) end end;p:ListenForEvent('onhitother',p._mq5damage)]=])
+remote([=[p._mq5damage=function(_,d) local n=d and d.damageresolved;local t=d and (d.redirected or d.target);if t and t.Network and type(n)=='number' and n>0 then local id=t.Network:GetNetworkID();if id and id>0 then TheNet:SystemMessage('M5X:damage:'..id..','..string.format('%.1f',n)) end end end;p:ListenForEvent('onhitother',p._mq5damage)]=])
 elseif k=='fuel' then
 cancel(Q,'fueltask')
 if not on then note('Auto Fuel off');return end
@@ -866,8 +906,8 @@ if not on then note('Auto Fuel off');return end
 local lamps={lantern=true};local fuels={lightbulb=1,fireflies=2}
 local last=0
 tick('fueltask',1,function()
-if p:HasTag('playerghost') or editing() or TheFrontEnd:GetActiveScreen()~=p.HUD then return end
-local inv=p.replica.inventory;if not inv or inv:GetActiveItem() or inv:IsHeavyLifting() then return end
+local pc,inv=actionready();if not pc then return end
+local farm=p._mq7;if farm and (farm.tilling or (farm.farmmode or 0)>0) then return end
 local lamp=inv:GetEquippedItem(EQUIPSLOTS.HANDS);if not lamp or not lamps[lamp.prefab] then return end
 local n
 local f=lamp.components and lamp.components.fueled
@@ -880,13 +920,11 @@ local best,rank
 local function scan(items) for _,i in pairs(items or {}) do local r=fuels[i.prefab];if r and i:IsValid() and (not rank or r<rank) then best,rank=i,r end end end
 scan(inv:GetItems());local bag=inv:GetOverflowContainer();if bag then scan(bag:GetItems()) end
 if best then
-local picker=p.components and p.components.playeractionpicker
-if not picker or not picker.GetUseItemActions then return end
-local actions=picker:GetUseItemActions(lamp,best,true)
-for _,a in ipairs(actions or {}) do
-if a.action==ACTIONS.ADDFUEL or a.action==ACTIONS.ADDWETFUEL then
-last=GetTime();inv:ControllerUseItemOnItemFromInvTile(lamp,best);break
-end
+local a=pc:GetItemUseAction(best,lamp)
+if a and a.target==lamp and (a.action==ACTIONS.ADDFUEL or a.action==ACTIONS.ADDWETFUEL) then
+ last=GetTime()
+ if pc.ismastersim then p.components.inventory:ControllerUseItemOnItemFromInvTile(lamp,best,a.action.code,a.action.mod_name)
+ elseif RPC.ControllerUseItemOnItemFromInvTile then SendRPCToServer(RPC.ControllerUseItemOnItemFromInvTile,a.action.code,lamp,best,a.action.mod_name) end
 end
 end
 end)
@@ -1050,20 +1088,20 @@ local function launch()
   p._mq178r=nil
  end
  if p and p._mq178_requests then for k,v in pairs(p._mq178_requests) do p._mq178_requests[k]=v+1 end end
- Networking_SystemMessage("QoL 1.7.8 R14: новое меню и огород")
+ Networking_SystemMessage("QoL 1.7.8 R15: стабильная автоматизация")
  TheSim:SetPersistentString("mq4_pack",s,false,function()
   local ok,err=pcall(function() installMenuButton(ThePlayer);rawset(_G,"MW_CSS_OPENING",false);f()("menu") end)
   if not ok then Networking_SystemMessage(tostring(err)) end
  end)
  
 end
-TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./effc6a3946937d67d12de55051be0b2361a3315e/client_qol_ui_r14.lua",function(a,b)
+TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./2b72f94967c477d61b0eb9698cb46dd130fedf40/client_qol_stable_r15.lua",function(a,b)
  if a and b then
   local m,e=loadstring(a);if not m then Networking_SystemMessage(tostring(e));return end
   TheSim:SetPersistentString("mq6_pack",a,false,function()
-   TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./9c8a1bc25a056ac90b5277cb63967381315b93da/farm_warly_ui_r14.lua",function(c,d)
+   TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./8bacedeb00e689086ad204dcda567e555db0b7f6/farm_warly_stable_r15.lua",function(c,d)
     if c and d then local m,e=loadstring(c);if not m then Networking_SystemMessage(tostring(e));return end;TheSim:SetPersistentString("mq7_pack",c,false,function()
-     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./e3943f275b3070148650af2595e4b9d2363e8fe9/farm_plant_ui_r14.lua",function(g,h)
+     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./40c31dc173e964e80e7417c0c671382e405d8e14/farm_plant_stable_r15.lua",function(g,h)
       if not g or not h then Networking_SystemMessage("Smart planting download failed");launch();return end
       local m,e=loadstring(g);if not m then Networking_SystemMessage(tostring(e));return end
       TheSim:SetPersistentString("mq7_plant",g,false,launch)
