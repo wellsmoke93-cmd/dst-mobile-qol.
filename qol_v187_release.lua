@@ -1188,6 +1188,12 @@ local function launch()
    if ThePlayer~=p or not p:IsValid() then return end
   local ok,err=pcall(function()
    installMenuButton(ThePlayer)
+   rawset(_G,"MQ187_DIAG",function()
+    local q=ThePlayer;if not q or not q:IsValid() then return end
+    local k=q._mqkitchen;local farm=q._mq7;local a=q._mq178r
+    local function flag(x) return x and "ON" or "OFF" end
+    Networking_SystemMessage("QoL R27 | Pause "..flag(q._mqpause).." | Kitchen "..flag(k and k.active).." | Farm "..tostring(farm and farm.farmmode or 0).." | Gather "..flag(q._mq6 and q._mq6.gathertask).." | Fishing "..flag(a and a.fishing and a.fishing.active))
+   end)
    local apply=f()
    if restorelight then apply("light",true) end
    if restorefuel then apply("fuel",true) end
@@ -1208,7 +1214,7 @@ local modules={
  {"mq187_client","3716012984dc986cf12df2da8537bc2006a11d4a/client_qol_gather_fast_r27.lua"},
  {"mq187_farm","2ef2b638a246c41c1e0001eab6a6f03a5a9c0ae5/farm_warly_context_r25.lua"},
  {"mq187_plant","5c6025799a6ed77d04faf821b5e4832fd824c776/farm_plant_context_release_r27.lua"},
- {"mq187_kitchen","a90981e2f9eb963fb131f7cee7e2829c96813091/smart_kitchen_guide_release_r27.lua"},
+ {"mq187_kitchen","6728654e8f980462c286f556bd378b6369b9e67c/smart_kitchen_guide_release_r27.lua"},
  {"mq187_mover","2925d1c518a3b93956b7fc0da2a49c4e416cea5f/btnplacer_audited_r24.lua"},
   {"mq187_menu","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/c7607434e83bcad1b2d4f6aade5b5b35ff132fd9/commandscreen.lua"},
 }
