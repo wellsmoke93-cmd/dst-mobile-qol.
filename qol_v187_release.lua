@@ -454,8 +454,12 @@ local function rect(parent,x,y,w,h,col)
 end
 local function btn(parent,x,y,w,h,label,fn,col)
  local b=parent:AddChild(ImageButton("images/global.xml","square.tex","square.tex","square.tex"));b:SetPosition(x,y,0)
- b.image:ScaleToSize(w,h);b.image:SetTint(unpack(col or {.36,.24,.35,1}))
+ -- Preserve the rectangle when ImageButton swaps its square texture on press/focus.
+ b.scale_on_focus=false;b.move_on_click=false
+ if b.ForceImageSize then b:ForceImageSize(w,h) else b.size_x=w;b.size_y=h;b.image:ScaleToSize(w,h) end
  if b.SetFocusScale then b:SetFocusScale(1,1,1) end
+ if b.ForceImageSize then b:ForceImageSize(w,h) else b.image:ScaleToSize(w,h) end
+ b.image:SetTint(unpack(col or {.36,.24,.35,1}))
  rect(b,0,-h/2+1,w-4,2,{.66,.43,.57,.8})
  local t=txt(b,0,0,27,label);if t.SetRegionSize then t:SetRegionSize(w-6,36);t:SetHAlign(ANCHOR_MIDDLE) end;b:SetOnClick(function() local ok,e=pcall(fn);if not ok then Networking_SystemMessage('QoL меню: '..tostring(e)) end end);return b,t
 end
@@ -576,7 +580,7 @@ function CS:BuildQoL()
  rect(r,0,340,1222,4,{.87,.59,.73,1})
  rect(r,-507,-4,194,482,{.21,.13,.23,1})
  txt(r,-462,301,36,"QoL",{1,.90,.96,1})
- txt(r,-308,301,23,"ROSE AIR 1.8.3",{.84,.59,.74,1})
+ txt(r,-308,301,23,"ROSE AIR 1.8.7",{.84,.59,.74,1})
  self.subtitle=txt(r,-5,265,29,"")
  local function pausestate() return ThePlayer and ThePlayer._mqpause==true end
  local _,pt=btn(r,260,301,204,52,pausestate() and "Продолжить" or "Пауза всего",function()
@@ -1097,8 +1101,11 @@ local function installMenuButton(p)
  local W=require("widgets/widget");local B=require("widgets/imagebutton");local T=require("widgets/text")
  local root=p.HUD:AddChild(W("QoLMenuAnchor"));root:SetHAnchor(ANCHOR_RIGHT);root:SetVAnchor(ANCHOR_TOP);root:SetPosition(0,0,0);p._mq4menuroot=root
  local w=root:AddChild(W("QoLMenuButton"));w:SetPosition(-85,-85,0);w.MW_bs=.90;w:SetScale(.90,.90,.90);w._mq4present=true;p._mq4menu=w
- local b=w:AddChild(B("images/global.xml","square.tex","square.tex","square.tex"));b.image:ScaleToSize(108,54);b.image:SetTint(.43,.25,.38,.46)
+ local b=w:AddChild(B("images/global.xml","square.tex","square.tex","square.tex"));b.scale_on_focus=false;b.move_on_click=false
+ if b.ForceImageSize then b:ForceImageSize(108,54) else b.size_x=108;b.size_y=54;b.image:ScaleToSize(108,54) end
  if b.SetFocusScale then b:SetFocusScale(1,1,1) end
+ if b.ForceImageSize then b:ForceImageSize(108,54) else b.image:ScaleToSize(108,54) end
+ b.image:SetTint(.43,.25,.38,.46)
  local t=b:AddChild(T(CHATFONT or UIFONT or NUMBERFONT,30,"QoL"));t:SetColour(1,.90,.96,1);t:SetClickable(false)
  b:SetOnClick(function()
   if rawget(_G,"MW_BP_SCREEN") or TheFrontEnd:GetActiveScreen()~=p.HUD then return end
@@ -1183,7 +1190,7 @@ local function launch()
   p._mq178r=nil
  end
  if p and p._mq178_requests then for k,v in pairs(p._mq178_requests) do p._mq178_requests[k]=v+1 end end
- Networking_SystemMessage("QoL 1.8.7 R27: исправления стабильности")
+ Networking_SystemMessage("QoL 1.8.7 R27.1: исправление кнопок")
  do
    if ThePlayer~=p or not p:IsValid() then return end
   local ok,err=pcall(function()
