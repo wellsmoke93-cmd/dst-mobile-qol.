@@ -97,7 +97,7 @@ local bar=p.HUD.controls and p.HUD.controls.inv
 if bar and bar.GetCursorItem then local ok,i=pcall(bar.GetCursorItem,bar);if ok then return i end end
 end
 local function idle(allowactive)
-if not playing() or p._mqpause or (p._mqkitchen and (p._mqkitchen.active or p._mqkitchen.options)) then return nil end
+if not playing() or p._mqpause or (p._mqkitchen and (p._mqkitchen.active or p._mqkitchen.options or p._mqkitchen.guideOpen)) then return nil end
 local pc=p.components.playercontroller;local inv=inventory()
 if not pc or not inv or not pc:IsEnabled() or pc:IsBusy() or pc:IsDoingOrWorking() or pc.directwalking or pc.dragwalking or p:HasTag('moving') or pc.placer or pc.deployplacer or inv:IsHeavyLifting() or (not allowactive and inv:GetActiveItem()) or p:GetBufferedAction() then return nil end
 local act=p:GetBufferedAction();if p:HasTag('attack') or (p.sg and p.sg:HasStateTag('attack')) or (act and act.action==ACTIONS.ATTACK) then return nil end
@@ -527,7 +527,7 @@ startstop=function()
 if editing() or TheFrontEnd:GetActiveScreen()~=p.HUD then return end
 if mode>0 then mode=0;Q.farmmode=0;reset();selectmode();t:SetString('Стоп');return end
 if p._mqpause then t:SetString('Сними общую паузу в меню');return end
-if (p._mqkitchen and (p._mqkitchen.active or p._mqkitchen.options)) then t:SetString('Сначала закончи готовку');return end
+if (p._mqkitchen and (p._mqkitchen.active or p._mqkitchen.options or p._mqkitchen.guideOpen)) then t:SetString('Сначала закончи готовку');return end
 local o=choices[choice];scope=sizes[sizechoice];Q.smartscope=scope;Q.smartpair=o[3]
 local chosen=selected();reset();mode=o[1];Q.farmmode=mode;Q.tilling=false
 if mode==3 then seedname=o[5];if not seedname and chosen and chosen:IsValid() and chosen.prefab:match('_seeds$') then seedname=chosen.prefab end end
@@ -695,7 +695,7 @@ if not near then
  finish('Вне огорода');return
 end
 
-if p._mqpause or (p._mqkitchen and (p._mqkitchen.active or p._mqkitchen.options)) then if pending then pending.deadline=GetTime()+9 end;if p._mqpause then t:SetString('Общая пауза') end;return end
+if p._mqpause or (p._mqkitchen and (p._mqkitchen.active or p._mqkitchen.options or p._mqkitchen.guideOpen)) then if pending then pending.deadline=GetTime()+9 end;if p._mqpause then t:SetString('Общая пауза') end;return end
 if mode==3 and not seedname then local i=selected();if isseed(i) and i.prefab~='seeds' then seedname=i.prefab end end
 local now=GetTime()
 if pending then
