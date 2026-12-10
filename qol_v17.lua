@@ -564,7 +564,7 @@ function CS:BuildQoL()
  rect(r,0,340,1222,4,{.87,.59,.73,1})
  rect(r,-507,-4,194,482,{.21,.13,.23,1})
  txt(r,-462,301,36,"QoL",{1,.90,.96,1})
- txt(r,-308,301,22,"ROSE EDITION",{.84,.59,.74,1})
+ txt(r,-308,301,22,"РОЗА · СЛИВА",{.84,.59,.74,1})
  self.subtitle=txt(r,-5,265,29,"")
  local function pausestate() return ThePlayer and ThePlayer._mqpause==true end
  local _,pt=btn(r,260,301,204,52,pausestate() and "Продолжить" or "Пауза всего",function()
@@ -1169,10 +1169,10 @@ local token={}
 rawset(_G,"MQ4_BOOT_TOKEN",token)
 local base="https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./"
 local modules={
- {"mq6_pack","873aad09ef6b7990fdda0f0f80dd54038aac872b/client_qol_rose_r17.lua"},
+ {"mq6_pack","01e1000116927d79321bc0f11e1e01bc8bffa35b/client_qol_rose_r17.lua"},
  {"mq7_pack","c5d20529de84554b0e267954415f6d2389e86e56/farm_warly_rose_r17.lua"},
- {"mq7_plant","ca3cb97f001ba5b39a38b6d7557e83024e9329ff/farm_plant_rose_r17.lua"},
- {"mq_kitchen","dcb3bc677c535df5ba6594fec442be5e56f55296/smart_kitchen_multi_r17.lua"},
+ {"mq7_plant","b1413748a5ca2bf111361686362b0c66994af420/farm_plant_rose_r17.lua"},
+ {"mq_kitchen","d50f2fd220ed31789471aa3c8add94f17ad8021a/smart_kitchen_multi_r17.lua"},
 }
 local function still()
  return rawget(_G,"MQ4_BOOT_TOKEN")==token and ThePlayer==bootplayer and bootplayer and bootplayer:IsValid() and bootplayer.HUD
