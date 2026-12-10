@@ -213,9 +213,24 @@ local function plan(pot,stock,found)
  table.sort(keys,function(a,b)
   local x,y=stock[a],stock[b];if x.cost==y.cost then return a<b end;return x.cost<y.cost
  end)
- local limit=false;local budget=120000
+ local limit=false;local budget=40000
  local path,need,steps={}, {},0
- local function visit(depth,first,cost)
+  -- First publish verified cookbook examples that can be made from actual stock.
+  -- This gives rare recipes a chance before the bounded general search.
+  local function seed(list)
+   if #list~=4 then return end
+   local need=counts(list);local qty=capacity(stock,need);if qty<1 then return end
+   local hit=outcome(pot,rs,list);if not hit then return end
+   local cost=0;for n,v in pairs(need) do cost=cost+stock[n].cost*v end
+   local prev=found[hit.n];if not prev or qty>prev.qty or (qty==prev.qty and cost<prev.cost-.001) then found[hit.n]={name=hit.n,r=hit.r,list=list,qty=qty,cost=cost} end
+  end
+  for i,a in ipairs(rs) do
+   local list={};for v in (examples[a.n] or ""):gmatch("%S+") do list[#list+1]=v end;seed(list)
+   local c=a.r.card_def and a.r.card_def.ingredients
+   if type(c)=="table" then local q={};for _,v in ipairs(c) do if type(v)=="table" and type(v[1])=="string" and type(v[2])=="number" and v[2]>=1 and v[2]<=4 then for j=1,math.floor(v[2]) do q[#q+1]=v[1] end end end;seed(q) end
+   if i%12==0 then coroutine.yield() end
+  end
+  local function visit(depth,first,cost)
    if steps>=budget then limit=true;return end
    if depth==5 then
    steps=steps+1
@@ -792,7 +807,8 @@ return function(on)
   elseif S.paused then
    local dt=now-S.paused;S.paused=nil
    if S.pending then S.pending.deadline=S.pending.deadline+dt end
-   for _,j in ipairs(S.work) do if j.deadline then j.deadline=j.deadline+dt end end
+    if S.waitSince then S.waitSince=S.waitSince+dt end
+    for _,j in ipairs(S.work) do if j.deadline then j.deadline=j.deadline+dt end end
   end
   if now<S.next then return end
   if checkpending(now,i) then return end
@@ -945,7 +961,7 @@ return function(on)
   local opened=hud() and not S.active and anyOpenedPot()
   if opened then near=true;S.near=true;w._mq4present=true;guidebutton:Show() else guidebutton:Hide();if S.guideOpen then guideClose() end end
   if S.guideOpen and opened and opened.prefab~=gPot then gPage=1;gRefresh() end
-  local visible=near or S.active or editing()
+  local visible=(not p:HasTag("playerghost") and (near or S.active)) or editing()
   if visible then if w.shown==false then w:Show() end else if w.shown~=false then w:Hide() end end
   if S.options and (not near or not hud()) then close() end
  end
