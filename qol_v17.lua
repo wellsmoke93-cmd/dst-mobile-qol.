@@ -637,9 +637,11 @@ local function actionready()
  return pc,inv
 end
 local function netid(e)
- if not e or not e.Network then return nil end
- local ok,id=pcall(function() return e.Network:GetNetworkID() end)
- return ok and type(id)=='number' and id>0 and id or nil
+ if not e then return nil end
+ if TheWorld.ismastersim then return e.GUID end
+ if not e.Network then return nil end
+ local ok,id=pcall(function() return e.Network:GetNetworkID() end);id=ok and tonumber(id) or nil
+ return id and id>0 and id or nil
 end
 local function visible(w,hasdata)
 w._mq4present=not not hasdata
@@ -667,8 +669,8 @@ local function tick(key,interval,fn)
 Q[key]=p:DoPeriodicTask(interval,function() local ok,e=pcall(fn);if not ok then cancel(Q,key);note(key..': '..tostring(e)) end end,0)
 end
 local function remote(code)
-if TheWorld.ismastersim then assert(loadstring('local p=ThePlayer;'..code:gsub('TheNet:SystemMessage','ChatHistory:OnSystemMessage')))()
-else local x,y,z=p.Transform:GetWorldPosition();TheNet:SendRemoteExecute('local p=ConsoleCommandPlayer();'..code,x,z) end
+if TheWorld.ismastersim then assert(loadstring('local p=ThePlayer;local _mq_local=true;'..code:gsub('TheNet:SystemMessage','ChatHistory:OnSystemMessage')))()
+else local x,y,z=p.Transform:GetWorldPosition();TheNet:SendRemoteExecute('local p=ConsoleCommandPlayer();local _mq_local=false;'..code,x,z) end
 end
 local function hook()
 if h.OnSystemMessage==h._mq5hook then return end
@@ -852,7 +854,7 @@ if not i or seen[i] then return end;seen[i]=true
 local e=i.components.edible
 if e and #out<100 then
 local ok,a,b,c=pcall(function() return e:GetHealth(p),e:GetHunger(p),e:GetSanity(p) end)
-local nid=i.Network and i.Network:GetNetworkID()
+local nid=_mq_local and i.GUID or (i.Network and tonumber(i.Network:GetNetworkID()))
 if ok and type(nid)=='number' and nid>0 and type(a)=='number' and type(b)=='number' and type(c)=='number' then out[#out+1]=string.format('%d,%.1f,%.1f,%.1f;',nid,a,b,c) end
 end
 end
@@ -882,7 +884,8 @@ local v=Q.damagepop[i];local t=GetTime()-v.start
 if t>=.85 then kill(v.w);table.remove(Q.damagepop,i)
 else
 local target=v.target
-if not target or not target:IsValid() then
+if (not target or not target:IsValid()) and GetTime()>=(v.nextscan or 0) then
+ v.nextscan=GetTime()+.25
  local x,y,z=p.Transform:GetWorldPosition()
  for _,e in ipairs(TheSim:FindEntities(x,y,z,30,{'_combat'},{'INLIMBO'})) do if netid(e)==v.id then target=e;v.target=e;break end end
 end
@@ -898,7 +901,7 @@ v.w:SetPosition(v.x+(i%3-1)*18,v.y+t*58,0);v.w:SetColour(1,.75,.30,math.min(1,(.
 end
 end
 end)
-remote([=[p._mq5damage=function(_,d) local n=d and d.damageresolved;local t=d and (d.redirected or d.target);if t and t.Network and type(n)=='number' and n>0 then local id=t.Network:GetNetworkID();if id and id>0 then TheNet:SystemMessage('M5X:damage:'..id..','..string.format('%.1f',n)) end end end;p:ListenForEvent('onhitother',p._mq5damage)]=])
+remote([=[p._mq5damage=function(_,d) local n=d and d.damageresolved;local t=d and (d.redirected or d.target);if t and type(n)=='number' and n>0 then local id=_mq_local and t.GUID or (t.Network and tonumber(t.Network:GetNetworkID()));if id and id>0 then TheNet:SystemMessage('M5X:damage:'..id..','..string.format('%.1f',n)) end end end;p:ListenForEvent('onhitother',p._mq5damage)]=])
 elseif k=='fuel' then
 cancel(Q,'fueltask')
 if not on then note('Auto Fuel off');return end
@@ -1047,6 +1050,9 @@ local function installMenuButton(p)
 end
 local function launch()
  local p=ThePlayer
+ local restorelight=p._mq4 and p._mq4.lighttask~=nil
+ local restorefuel=p._mq4 and p._mq4.fueltask~=nil
+ local restoregather=p._mq6 and p._mq6.gathertask~=nil
  -- Stop retired features already running in this world, without touching live retained tasks.
  local function clean(q,k,slot)
   if not q then return end
@@ -1058,7 +1064,8 @@ local function launch()
   p[slot]=nil
  end
  if p then
-  for _,k in ipairs({"range","armor","rarity"}) do clean(p._mq6,k,"_mq4local"..k) end
+  for _,k in ipairs({"range","armor","rarity","gather"}) do clean(p._mq6,k,"_mq4local"..k) end
+  if p._mq4 then for _,key in ipairs({"lighttask","fueltask"}) do if p._mq4[key] then p._mq4[key]:Cancel();p._mq4[key]=nil end end end
   local q=p._mq6
   if q and q.raritymarks then
    for _,w in pairs(q.raritymarks) do if w and w.inst and w.inst:IsValid() then w:Kill() end end
@@ -1090,25 +1097,49 @@ local function launch()
  if p and p._mq178_requests then for k,v in pairs(p._mq178_requests) do p._mq178_requests[k]=v+1 end end
  Networking_SystemMessage("QoL 1.7.8 R15: стабильная автоматизация")
  TheSim:SetPersistentString("mq4_pack",s,false,function()
-  local ok,err=pcall(function() installMenuButton(ThePlayer);rawset(_G,"MW_CSS_OPENING",false);f()("menu") end)
+  local ok,err=pcall(function()
+   installMenuButton(ThePlayer)
+   local apply=f()
+   if restorelight then apply("light",true) end
+   if restorefuel then apply("fuel",true) end
+   if restoregather then apply("gather",true) end
+   rawset(_G,"MW_CSS_OPENING",false);apply("menu")
+  end)
   if not ok then Networking_SystemMessage(tostring(err)) end
  end)
  
 end
-TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./2b72f94967c477d61b0eb9698cb46dd130fedf40/client_qol_stable_r15.lua",function(a,b)
- if a and b then
-  local m,e=loadstring(a);if not m then Networking_SystemMessage(tostring(e));return end
-  TheSim:SetPersistentString("mq6_pack",a,false,function()
-   TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./8bacedeb00e689086ad204dcda567e555db0b7f6/farm_warly_stable_r15.lua",function(c,d)
-    if c and d then local m,e=loadstring(c);if not m then Networking_SystemMessage(tostring(e));return end;TheSim:SetPersistentString("mq7_pack",c,false,function()
-     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./40c31dc173e964e80e7417c0c671382e405d8e14/farm_plant_stable_r15.lua",function(g,h)
-      if not g or not h then Networking_SystemMessage("Smart planting download failed");launch();return end
-      local m,e=loadstring(g);if not m then Networking_SystemMessage(tostring(e));return end
-      TheSim:SetPersistentString("mq7_plant",g,false,launch)
-     end,"GET")
-    end)
-    else Networking_SystemMessage("Farm QoL download failed");launch() end
-   end,"GET")
-  end)
- else Networking_SystemMessage("Client QoL download failed; opening base menu");launch() end
-end,"GET")
+-- Stage every module in memory and compile before changing persistent packs.
+local bootplayer=ThePlayer
+local token={}
+rawset(_G,"MQ4_BOOT_TOKEN",token)
+local base="https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./"
+local modules={
+ {"mq6_pack","2b72f94967c477d61b0eb9698cb46dd130fedf40/client_qol_stable_r15.lua"},
+ {"mq7_pack","8bacedeb00e689086ad204dcda567e555db0b7f6/farm_warly_stable_r15.lua"},
+ {"mq7_plant","40c31dc173e964e80e7417c0c671382e405d8e14/farm_plant_stable_r15.lua"},
+}
+local function still()
+ return rawget(_G,"MQ4_BOOT_TOKEN")==token and ThePlayer==bootplayer and bootplayer and bootplayer:IsValid() and bootplayer.HUD
+end
+local function abort(msg)
+ if still() then rawset(_G,"MQ4_BOOT_TOKEN",nil);Networking_SystemMessage("QoL: "..msg) end
+end
+local staged={}
+local function save(i)
+ if not still() then return end
+ if i>#modules then rawset(_G,"MQ4_BOOT_TOKEN",nil);launch();return end
+ TheSim:SetPersistentString(modules[i][1],staged[i],false,function() save(i+1) end)
+end
+local function fetch(i)
+ if not still() then return end
+ if i>#modules then save(1);return end
+ TheSim:QueryServer(base..modules[i][2],function(a,b)
+  if not still() then return end
+  if not a or not b then abort("Не удалось скачать модуль. Предыдущая версия сохранена.");return end
+  local m,e=loadstring(a)
+  if not m then abort("Ошибка модуля: "..tostring(e));return end
+  staged[i]=a;fetch(i+1)
+ end,"GET")
+end
+fetch(1)
