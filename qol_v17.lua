@@ -194,6 +194,7 @@ if k=="menu" then
 local current=rawget(_G,"MW_CSS_INSTANCE")
 if current and current.inst and current.inst:IsValid() then return end
 if rawget(_G,"MW_BP_SCREEN") then return end
+if rawget(_G,"MW_BP_OPENING") then return end
 local pending=rawget(_G,"MQ4_MENU_PENDING")
 if pending and GetTime()-pending<12 then return end
 rawset(_G,"MQ4_MENU_PENDING",GetTime())
@@ -204,11 +205,12 @@ local result,n=body:gsub(a,function() return b end,1)
 if n~=1 then return false end
 body=result;return true
 end
-if not swap("local PRETTY = {",'local PRETTY = {\n["_mq4beef2"]="QoL: Beefalo HUD",["_mq4cook2"]="QoL: Craft Pot",["_mq4fire"]="QoL: Burn Time",["_mq4buff"]="QoL: Buff Timers",["_mq4ride"]="QoL: Ride Timer",["_mq4locallocalburn"]="QoL: Light Timer Local",["_mq4localday"]="QoL: Day Countdown",["_mq4localgather"]="QoL: Auto Gather",["_mq4farmtill"]="QoL: Perfect Tilling",["_mq4farmfarm"]="QoL: Auto Farm",["_mq4farmcrop"]="QoL: Crop Planner",["_mq4farmsmartpot"]="QoL: Smart Craft Pot",["_mq4farmbook"]="QoL: Warly Recipe Book",["_mq4auto_speed"]="QoL: Auto Speed",["_mq4auto_fishing"]="QoL: Auto Fishing",["_mq4auto_heal"]="QoL: Auto Heal",') then return nil end
-if not swap("local ALLOW_PREFIX = {","local ALLOW_PREFIX = {\n_mq4beef2=true,_mq4cook2=true,_mq4fire=true,_mq4buff=true,_mq4ride=true,_mq4locallocalburn=true,_mq4localday=true,_mq4localgather=true,_mq4farmtill=true,_mq4farmfarm=true,_mq4farmcrop=true,_mq4farmsmartpot=true,_mq4farmbook=true,_mq4auto_speed=true,_mq4auto_fishing=true,_mq4auto_heal=true,") then return nil end
+if not swap("local PRETTY = {",'local PRETTY = {\n["_mq4menu"]="Меню QoL",["_mq4beef2"]="QoL: Beefalo HUD",["_mq4cook2"]="QoL: Craft Pot",["_mq4fire"]="QoL: Burn Time",["_mq4buff"]="QoL: Buff Timers",["_mq4ride"]="QoL: Ride Timer",["_mq4locallocalburn"]="QoL: Light Timer Local",["_mq4localday"]="QoL: Day Countdown",["_mq4localgather"]="QoL: Auto Gather",["_mq4farmtill"]="QoL: Perfect Tilling",["_mq4farmfarm"]="QoL: Auto Farm",["_mq4farmcrop"]="QoL: Crop Planner",["_mq4farmsmartpot"]="QoL: Smart Craft Pot",["_mq4farmbook"]="QoL: Warly Recipe Book",["_mq4auto_speed"]="QoL: Auto Speed",["_mq4auto_fishing"]="QoL: Auto Fishing",["_mq4auto_heal"]="QoL: Auto Heal",') then return nil end
+if not swap("local ALLOW_PREFIX = {","local ALLOW_PREFIX = {\n_mq4menu=true,_mq4beef2=true,_mq4cook2=true,_mq4fire=true,_mq4buff=true,_mq4ride=true,_mq4locallocalburn=true,_mq4localday=true,_mq4localgather=true,_mq4farmtill=true,_mq4farmfarm=true,_mq4farmcrop=true,_mq4farmsmartpot=true,_mq4farmbook=true,_mq4auto_speed=true,_mq4auto_fishing=true,_mq4auto_heal=true,") then return nil end
 if not swap("if not P then return out end",[==[
 if not P then return out end
 -- Direct registration, bypass the original button-like filter.
+add("_mq4menu",P._mq4menu,true)
 add("_mq4beef2", P._mq4beef2, true)
 add("_mq4cook2", P._mq4cook2, true)
 add("_mq4fire",P._mq4fire,true)
@@ -389,7 +391,6 @@ end
 local function screenalive(self)
  return self and self.inst and self.inst:IsValid()
 end
-local originalMsg=CS.Msg
 function CS:Msg(m)
  if not screenalive(self) or not self.msg then return end
  m=tostring(m or "")
@@ -421,7 +422,7 @@ function CS:List()
 end
 function CS:Scroll(n)
  local count=#self:List()
- self.top=math.max(1,math.min(math.max(1,count-5),self.top+n))
+ local page=math.floor((self.top-1)/6)+1;page=math.max(1,math.min(math.max(1,math.ceil(count/6)),page+(n<0 and -1 or 1)));self.top=(page-1)*6+1
  self:Refresh()
 end
 function CS:Refresh()
@@ -449,7 +450,7 @@ function CS:Refresh()
    local title=txt(card,tx,38,27,name);if title.SetRegionSize then title:SetRegionSize(ic and not x and 478 or 545,34);title:SetHAlign(ANCHOR_MIDDLE) end
    local details=x and ((x.kind=="alternative" and "Альтернатива") or (x.kind=="optional" and "Дополнительно") or "Удаление") or (desc[c.num] or (c.needsHost and "Требуются права хоста" or "Сторонняя команда"))
    local d=txt(card,tx,8,21,details,{.83,.77,.65,1});if d.SetRegionSize then d:SetRegionSize(480,28);d:SetHAlign(ANCHOR_MIDDLE) end
-   local sy=-25
+   local sy=-34
    if x then
     if x.pi then
      local selected=D.pm[x.pi]~=nil
@@ -458,13 +459,13 @@ function CS:Refresh()
     btn(card,90,sy,200,40,"Запуск",function() self:RunX(c,x) end,{.27,.39,.22,1})
    else
     local lab=statusname[s] or "—"
-    txt(card,-215,-46,17,lab,COL[s] or {.85,.8,.7,1})
+    local st=txt(card,-212,-34,19,lab,COL[s] or {.85,.8,.7,1});if st.SetRegionSize then st:SetRegionSize(147,30);st:SetHAlign(ANCHOR_MIDDLE) end
     if s~="tool" then
-     btn(card,-135,sy,166,43,s=="on" and "Выкл." or "Вкл.",function() self:Do(c) end,s=="on" and {.38,.23,.17,1} or {.27,.39,.22,1})
+     btn(card,-67,sy,130,48,s=="on" and "Выкл." or "Вкл.",function() self:Do(c) end,s=="on" and {.38,.23,.17,1} or {.27,.39,.22,1})
     end
-    local _,runtext=btn(card,45,sy,150,43,"Запуск",function() self:Run(c,nil) end,{.27,.32,.23,1})
+    btn(card,79,sy,144,48,"Запуск",function() if s=="tool" and self.armed~=c then self:Msg("Нажми «Запуск» ещё раз.") end;self:Run(c,nil) end,{.27,.32,.23,1})
     if s~="tool" and s~="none" then
-     btn(card,202,sy,134,43,"Удалить",function()
+     btn(card,222,sy,124,48,"Удалить",function()
       if own(c) then
        if self.darmed~=c then self.darmed=c;self:Msg("Нажми «Удалить» ещё раз.");return end
        self.darmed=nil;deletePis(c,c.pis);removeNow(c);self:Msg("Удалено.");self:Refresh()
@@ -510,7 +511,7 @@ function CS:BuildQoL()
  btn(r,130,-300,92,52,"›",function() self.top=self.top+6;self:Refresh() end)
  local _,mt=btn(r,331,-300,148,52,"Онлайн",function() self:ToggleMode() end);self.modeText=mt
  btn(r,518,-300,160,52,"Офлайн",function() self:SaveOffline() end)
- self.msg=txt(r,0,-253,23,"Выбери раздел и команду",{.95,.84,.59,1})
+ self.msg=txt(r,0,-262,22,"Выбери раздел и команду",{.95,.84,.59,1})
  if self.msg.SetRegionSize then self.msg:SetRegionSize(1170,32);self.msg:SetHAlign(ANCHOR_MIDDLE) end
  getP("mw_off_mode",function(m) if screenalive(self) then self.localFirst=m~=nil and m:sub(1,1)=="1";self:ShowMode() end end)
  self:Refresh()
@@ -523,6 +524,9 @@ local oa=r:find("local function open()",1,true)
 if ca and cb and oa and ca<cb and cb<oa then
  local original=r
  r=r:sub(1,ca-1)..constructor..r:sub(cb,oa-1)..ui..build..r:sub(oa)
+ local oldcallback='rawset(_G, "MW_BP_OPENING", false)\n        if not body then'
+ local aa,bb=r:find(oldcallback,1,true)
+ if aa then r=r:sub(1,aa-1)..'rawset(_G, "MW_BP_OPENING", false)\n        if not self.inst or not self.inst:IsValid() or TheFrontEnd:GetActiveScreen()~=self then return end\n        if not body then'..r:sub(bb+1) end
  if not loadstring(r) then r=original end
 end
 local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring(e)) end end,"GET")
@@ -550,7 +554,7 @@ local function note(s)
 end
 local function cancel(t,key) if t[key] then t[key]:Cancel();t[key]=nil end end
 local function kill(w) if w then w:Kill() end end
-local function text(w,size,s,font) local t=w:AddChild(require('widgets/text')(font or NUMBERFONT,size,s));t:SetClickable(false);return t end
+local function text(w,size,s,font) local t=w:AddChild(require('widgets/text')(font or CHATFONT or UIFONT or NUMBERFONT,size,s));t:SetClickable(false);return t end
 local function panel(name,anchor,y)
 local w=p.HUD:AddChild(require('widgets/widget')(name));w:SetHAnchor(ANCHOR_MIDDLE);w:SetVAnchor(anchor);w:SetPosition(0,y,0);w:SetClickable(false);w:Hide();return w
 end
@@ -665,7 +669,7 @@ if p._mwbh then kill(p._mwbh);p._mwbh=nil end
 if p._bt then cancel(p,'_bt');if p._bw then kill(p._bw);p._bw=nil end end
 if not on then server('_bs',3,'M4F:');note('Beefalo HUD off');return end
 hook();local w=movablePanel('beef','BeefaloHUD',-125);Q.beef=w
-local vals={};local names={'Tame','Obey','Food'};local icons={'beef_bell','saddle_basic','cutgrass'}
+local vals={};local names={'Приручение','Послушание','Сытость'};local icons={'beef_bell','saddle_basic','cutgrass'}
 for i=1,3 do
 local x=(i-2)*142
 icon(w,icons[i],x,0,88,true)
@@ -694,7 +698,7 @@ cancel(Q,'cooktask');kill(Q.cook);Q.cook=nil;kill(Q.cookroot);Q.cookroot=nil;p._
 if not on then note('Craft Pot off');return end
 local cooking=require('cooking');local w=movablePanel('cook','CraftPot',-305);Q.cook=w
 local dish=icon(w,'cookpot',-165,0,116,true)
-local label=text(w,32,'Craft Pot');label:SetPosition(68,18,0);label:SetColour(.94,.8,.55,1)
+local label=text(w,32,'Казан');label:SetPosition(68,18,0);label:SetColour(.94,.8,.55,1)
 local sub=text(w,25,'0 / 4');sub:SetPosition(68,-20,0);sub:SetColour(.95,.90,.79,1)
 register(w,'_mq4cook2')
 local alias={cookedsmallmeat='smallmeat_cooked',cookedmonstermeat='monstermeat_cooked',cookedmeat='meat_cooked'}
@@ -703,7 +707,7 @@ tick('cooktask',.35,function()
 local inv=p.replica.inventory;local pot
 for e in pairs(inv:GetOpenContainers() or {}) do if e.prefab=='cookpot' or e.prefab=='portablecookpot' or e.prefab=='archive_cookpot' then pot=e;break end end
 if not pot or not pot.replica.container then
-if last then dish('cookpot');label:SetString('Craft Pot');sub:SetString('0 / 4') end
+if last then dish('cookpot');label:SetString('Казан');sub:SetString('0 / 4') end
 last=nil;visible(w,false);return
 end
 visible(w,true)
@@ -716,13 +720,13 @@ for n,r in pairs(cooking.recipes[pot.prefab] or {}) do local priority=r.priority
 table.sort(out,function(a,b) return a.n<b.n end)
 end
 if #items<4 then
-dish('cookpot');label:SetString('Craft Pot');sub:SetString(#items..' / 4')
-elseif #out==0 then dish('cookpot');label:SetString('Unknown recipe');sub:SetString('4 / 4')
+dish('cookpot');label:SetString('Казан');sub:SetString(#items..' / 4')
+elseif #out==0 then dish('cookpot');label:SetString('Неизвестный рецепт');sub:SetString('4 / 4')
 elseif #out==1 then
 local r=out[1].r;dish(out[1].n);label:SetString(name(out[1].n))
-if type(r.health)=='number' and type(r.hunger)=='number' and type(r.sanity)=='number' then sub:SetString(string.format('HP %+.0f   Food %+.1f   San %+.0f',r.health,r.hunger,r.sanity)) else sub:SetString('4 / 4') end
+if type(r.health)=='number' and type(r.hunger)=='number' and type(r.sanity)=='number' then sub:SetString(string.format('Зд %+.0f  Еда %+.1f  Расс %+.0f',r.health,r.hunger,r.sanity)) else sub:SetString('4 / 4') end
 else
-dish(out[1].n);label:SetString(name(out[1].n));sub:SetString('Possible result (+'..(#out-1)..')')
+dish(out[1].n);label:SetString(name(out[1].n));sub:SetString('Вариант (+'..(#out-1)..')')
 end
 visible(w,true)
 end)
@@ -757,7 +761,7 @@ local q=ThePlayer and ThePlayer._mq4;if not q or not q.foodvalues then return ''
 local v=q.foodvalues[item.GUID];local est=false
 if not v then v=recipe[item.prefab];est=true end
 if not v then return '' end
-return string.format('\n%sHP %+.1f  Food %+.1f  San %+.1f',est and '~ ' or '',v[1],v[2],v[3])
+return string.format('\n%sЗд %+.1f  Еда %+.1f  Расс %+.1f',est and '~ ' or '',v[1],v[2],v[3])
 end
 it.GetDescriptionString=function(self,...) return (it._mq5desc(self,...) or '')..suffix(self.item) end
 ib.GetDescriptionString=function(self,item,...) return (ib._mq5desc(self,item,...) or '')..suffix(item) end
@@ -858,10 +862,10 @@ local root=p.HUD:AddChild(require('widgets/widget')('QoL'..k..'Anchor'));root:Se
 local w=root:AddChild(require('widgets/widget')('QoL'..k));Q[k]=w
 local ys={fire=-180,ride=-300,buff=-420};w:SetPosition(165,ys[k],0);w:SetClickable(false)
 local icons={fire='torch',ride='saddle_basic',buff='jellybeans'}
-local title={fire='Burn time',ride='Ride timer',buff='Buff timers'}
+local title={fire='Горение',ride='Езда верхом',buff='Эффекты'}
 local seticon=icon(w,icons[k],-112,0,45,true)
-local heading=text(w,23,title[k]);heading:SetPosition(20,36,0);heading:SetColour(.94,.8,.55,1)
-local label=text(w,20,'--');label:SetPosition(20,-11,0);label:SetColour(.98,.91,.77,1)
+local heading=text(w,26,title[k]);heading:SetPosition(20,36,0);heading:SetColour(.94,.8,.55,1)
+local label=text(w,23,'--');label:SetPosition(20,-11,0);label:SetColour(.98,.91,.77,1)
 local function timefmt(n)
 if not n or n<0 then return '--:--' end
 n=math.ceil(n);return string.format('%d:%02d',math.floor(n/60),n%60)
@@ -939,6 +943,32 @@ end
 ]====]
 local f,e=loadstring(s)
 if not f then Networking_SystemMessage(tostring(e));return end
+local function installMenuButton(p)
+ if not p or not p.HUD then return end
+ if p._mq4menuroot and p._mq4menuroot.inst and p._mq4menuroot.inst:IsValid() then p._mq4menuroot:Kill() end
+ local W=require("widgets/widget");local B=require("widgets/imagebutton");local T=require("widgets/text")
+ local root=p.HUD:AddChild(W("QoLMenuAnchor"));root:SetHAnchor(ANCHOR_RIGHT);root:SetVAnchor(ANCHOR_TOP);root:SetPosition(0,0,0);p._mq4menuroot=root
+ local w=root:AddChild(W("QoLMenuButton"));w:SetPosition(-85,-85,0);w.MW_bs=1;w._mq4present=true;p._mq4menu=w
+ local b=w:AddChild(B("images/global.xml","square.tex","square.tex","square.tex"));b.image:ScaleToSize(110,52);b.image:SetTint(.22,.17,.10,.95)
+ if b.SetFocusScale then b:SetFocusScale(1,1,1) end
+ local t=b:AddChild(T(CHATFONT or UIFONT or NUMBERFONT,26,"QoL"));t:SetColour(1,.86,.54,1);t:SetClickable(false)
+ b:SetOnClick(function()
+  if rawget(_G,"MW_BP_SCREEN") or TheFrontEnd:GetActiveScreen()~=p.HUD then return end
+  TheSim:GetPersistentString("mq4_pack",function(ok,data)
+   if ok and data and p._mq4menu==w and w.inst and w.inst:IsValid() and TheFrontEnd:GetActiveScreen()==p.HUD then
+    local yes,err=pcall(function() assert(loadstring(data))()("menu") end);if not yes then Networking_SystemMessage(tostring(err)) end
+   end
+  end)
+ end)
+ TheSim:GetPersistentString("mw_bp_pos",function(ok,data)
+  if not ok or not data or p._mq4menu~=w or not w.inst:IsValid() then return end
+  for l in data:gmatch("[^\n]+") do local n,x,y=l:match("^([^=]+)=([%-%d%.]+),([%-%d%.]+)$");if n=="_mq4menu" and tonumber(x) and tonumber(y) then w:SetPosition(tonumber(x),tonumber(y),0);break end end
+ end)
+ TheSim:GetPersistentString("mw_bp_mult",function(ok,data)
+  if not ok or not data or p._mq4menu~=w or not w.inst:IsValid() then return end
+  for l in data:gmatch("[^\n]+") do local n,v=l:match("^([^=]+)=([%d%.]+)$");if n=="_mq4menu" and tonumber(v) then local m=math.max(.5,math.min(2.5,tonumber(v)));w.MW_mult=m;w:SetScale(m,m,m);break end end
+ end)
+end
 local function launch()
  local p=ThePlayer
  -- Stop retired features already running in this world, without touching live retained tasks.
@@ -963,7 +993,7 @@ local function launch()
   for _,k in ipairs({"till","farm","crop"}) do clean(p._mq7,k,"_mq4farm"..k) end
   if p._mq7 then
    p._mq7.memoryenabled=false;p._mq7.tilling=false;p._mq7.farmmode=0
-   p._mq7.smartplan=nil;p._mq7.preview=nil
+   p._mq7.smartplan=nil;p._mq7.preview=nil;p._mq7.farmoptions=false
   end
  end
  if p and p._mqabi_retreat then
@@ -984,18 +1014,18 @@ local function launch()
  if p and p._mq178_requests then for k,v in pairs(p._mq178_requests) do p._mq178_requests[k]=v+1 end end
  Networking_SystemMessage("QoL 1.7.8 R14: новое меню и огород")
  TheSim:SetPersistentString("mq4_pack",s,false,function()
-  local ok,err=pcall(function() rawset(_G,"MW_CSS_OPENING",false);f()("menu") end)
+  local ok,err=pcall(function() installMenuButton(ThePlayer);rawset(_G,"MW_CSS_OPENING",false);f()("menu") end)
   if not ok then Networking_SystemMessage(tostring(err)) end
  end)
  
 end
-TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./7fc993a0dcb3ef68039a4bf5de3533229e6cf59e/client_qol_v178_icons_r11.lua",function(a,b)
+TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./effc6a3946937d67d12de55051be0b2361a3315e/client_qol_ui_r14.lua",function(a,b)
  if a and b then
   local m,e=loadstring(a);if not m then Networking_SystemMessage(tostring(e));return end
   TheSim:SetPersistentString("mq6_pack",a,false,function()
-   TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./d12d855ddfcb8720b19283ed0c5f7373ce74c01f/farm_warly_ru_r13.lua",function(c,d)
+   TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./9c8a1bc25a056ac90b5277cb63967381315b93da/farm_warly_ui_r14.lua",function(c,d)
     if c and d then local m,e=loadstring(c);if not m then Networking_SystemMessage(tostring(e));return end;TheSim:SetPersistentString("mq7_pack",c,false,function()
-     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./7fb0d4af7c698466d379f77ce23142f1a092e224/farm_plant_ui_r14.lua",function(g,h)
+     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./e3943f275b3070148650af2595e4b9d2363e8fe9/farm_plant_ui_r14.lua",function(g,h)
       if not g or not h then Networking_SystemMessage("Smart planting download failed");launch();return end
       local m,e=loadstring(g);if not m then Networking_SystemMessage(tostring(e));return end
       TheSim:SetPersistentString("mq7_plant",g,false,launch)
