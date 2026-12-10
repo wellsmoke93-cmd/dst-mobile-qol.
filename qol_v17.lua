@@ -1,4 +1,4 @@
--- DST Mobile QoL 4: bootstrap v1.7.8 (21 commands, Russian gardening and ordinary seeds R13)
+-- DST Mobile QoL 4: bootstrap v1.7.8 (21 commands, grouped Russian mobile UI R14)
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
 -- Presentation helpers only: no server-side health or gameplay changes.
 local function installPresentation(p)
@@ -191,6 +191,12 @@ return function(k,on)
 -- Old saved macros must not reactivate retired features.
 if ({range=true,armor=true,rarity=true,memory=true,forest=true,abigail=true})[k] then return end
 if k=="menu" then
+local current=rawget(_G,"MW_CSS_INSTANCE")
+if current and current.inst and current.inst:IsValid() then return end
+if rawget(_G,"MW_BP_SCREEN") then return end
+local pending=rawget(_G,"MQ4_MENU_PENDING")
+if pending and GetTime()-pending<12 then return end
+rawset(_G,"MQ4_MENU_PENDING",GetTime())
 rawset(_G,"MW_CSS_OPENING",false)
 local function patchMover(body)
 local function swap(a,b)
@@ -237,7 +243,7 @@ return body
 end
 rawset(_G,"MQ4_PATCH_MOVER",patchMover)
 rawset(_G,"MW_L",function(u) if not u then return TheSim:GetPersistentString("mq4_pack",function(ok,t) if ok and t then assert(loadstring(t))()("menu") end end) end;TheSim:QueryServer(u,function(a,b) if a and b then if u:find("btnplacer.lua",1,true) then local v=patchMover(a);if v then a=v else Networking_SystemMessage("QoL: Button Placer format changed") end end;local f,e=loadstring(a);if f then local ok,err=pcall(f);if not ok then Networking_SystemMessage(tostring(err)) end else Networking_SystemMessage(tostring(e)) end else Networking_SystemMessage("Download failed") end end,"GET") end)
-rawset(_G,"MW_TB","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/main/");local N=Networking_SystemMessage;local R={};local function c(k,v)return string.format([=[TheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()(%q,%s) end);if not a then Networking_SystemMessage(tostring(e)) end end)]=],k,tostring(v)) end;for _,row in ipairs({{23,"speed","AUTO SPEED (Local)"},{25,"heal","AUTO HEAL (Local)"},{1,"boss","BOSS HP (host)"},{6,"damage","DAMAGE NUMBERS (host)"},{7,"buff","BUFF TIMERS (host)"},{3,"light","AUTO LIGHT"},{8,"fuel","AUTO FUEL"},{11,"localburn","LIGHT TIMER LOCAL"},{9,"fire","BURN TIME (host)"},{12,"day","DAY COUNTDOWN"},{16,"gather","AUTO GATHER"},{24,"fishing","AUTO FISHING (Local)"},{17,"till","Вспашка грядок"},{18,"farm","Автоогород"},{19,"crop","План посадки"},{2,"cook","CRAFT POT"},{20,"smartpot","SMART CRAFT POT"},{5,"food","FOOD VALUES"},{22,"book","WARLY RECIPE BOOK"},{4,"beef","BEEFALO HUD (host)"},{10,"ride","RIDE TIMER (host)"}}) do local i,k,label=row[1],row[2],row[3];R[#R+1]={number="M4-"..i,label=label,parts={{mode="local",text=c(k,true).." --M"},{mode="local",label="Remove now",text=c(k,false)}}} end;rawset(_G,"MQ4_ROWS",R);TheSim:QueryServer(rawget(_G,"MW_TB").."commandscreen.lua",function(a,b) if not a or not b then N("Download failed");return end;local r,n=a:gsub("local function build%(list%)","local function build(list) local rows=rawget(_G,'MQ4_ROWS'); for i=#rows,1,-1 do table.insert(list,1,rows[i]) end",1);if n~=1 then N("Manager changed");return end;
+rawset(_G,"MW_TB","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/main/");local N=Networking_SystemMessage;local R={};local function c(k,v)return string.format([=[TheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()(%q,%s) end);if not a then Networking_SystemMessage(tostring(e)) end end)]=],k,tostring(v)) end;for _,row in ipairs({{23,"speed","Оружие и скорость"},{25,"heal","Автолечение"},{1,"boss","Здоровье босса"},{6,"damage","Числа урона"},{7,"buff","Таймеры эффектов"},{3,"light","Автосвет"},{8,"fuel","Заправка фонаря"},{11,"localburn","Таймер света"},{9,"fire","Время горения"},{12,"day","Смена времени суток"},{16,"gather","Автосбор"},{24,"fishing","Авторыбалка"},{17,"till","Вспашка грядок"},{18,"farm","Автоогород"},{19,"crop","План посадки"},{2,"cook","Казан: результат"},{20,"smartpot","Подбор рецептов"},{5,"food","Свойства еды"},{22,"book","Рецепты Варли"},{4,"beef","Показатели бифало"},{10,"ride","Таймер езды"}}) do local i,k,label=row[1],row[2],row[3];R[#R+1]={number="M4-"..i,label=label,parts={{mode="local",text=c(k,true).." --M"},{mode="local",label="Remove now",text=c(k,false)}}} end;rawset(_G,"MQ4_ROWS",R);TheSim:QueryServer(rawget(_G,"MW_TB").."commandscreen.lua",function(a,b) rawset(_G,"MQ4_MENU_PENDING",nil);if not a or not b then N("Не удалось загрузить меню");return end;local current=rawget(_G,"MW_CSS_INSTANCE");if current and current.inst and current.inst:IsValid() then return end;local r,n=a:gsub("local function build%(list%)","local function build(list) local rows=rawget(_G,'MQ4_ROWS'); for i=#rows,1,-1 do table.insert(list,1,rows[i]) end",1);if n~=1 then N("Manager changed");return end;
 local mover=[==[
 local patch=rawget(_G,"MQ4_PATCH_MOVER")
 if patch then local v=patch(body);if v then body=v else self:Msg("QoL: Button Placer format changed; opening original") end end
@@ -250,12 +256,12 @@ local originalAutoDo=CS.Do
 function CS:Do(c)
  local before=status(c)
  originalAutoDo(self,c)
- if c.num=="M4-23" or c.num=="M4-24" or c.num=="M4-25" then
+ if c.num:match("^M4%-%d+$") then
   if before=="none" or before=="partial" or before=="off" then
-   run(c);self:Msg("Activated. Close menu; tap HUD icon to stop.")
+   run(c);self:Msg("Включено. Закрой меню.")
   elseif before=="on" then
    for i,p in ipairs(c.parts or {}) do if kindOf(p)=="remove" then execPart(p,i) end end
-   self:Msg("Disabled and removed HUD icon.")
+   self:Msg("Отключено.")
   end
  end
 end
@@ -330,6 +336,195 @@ end
 local oldrow='rw[#rw + 1] = mkText(r, -290, y, 25, title, 600, true, { .96, .92, .82, 1 }, CHATFONT)'
 local startpos,endpos=r:find(oldrow,1,true)
 if startpos then r=r:sub(1,startpos-1)..rowart..r:sub(endpos+1) end
+-- Grouped, paginated mobile cards. Keep original macro data, actions and mover.
+local ui=[==[
+local groups={
+ {"Бой",{"M4-23","M4-25","M4-1","M4-6","M4-7","17"}},
+ {"Свет",{"M4-3","M4-8","M4-11","M4-9","M4-12"}},
+ {"Ресурсы",{"M4-16","M4-24"}},
+ {"Огород",{"M4-17","M4-18","M4-19"}},
+ {"Кухня",{"M4-2","M4-20","M4-5","M4-22"}},
+ {"Бифало",{"M4-4","M4-10"}},
+ {"Другие",{}}
+}
+local desc={
+ ["M4-23"]="Оружие в бою, трость при беге",["M4-25"]="Еда при низком здоровье",["M4-1"]="Точное HP • хост",["M4-6"]="Урон при попадании • хост",["M4-7"]="Длительность эффектов • хост",
+ ["17"]="Полоски HP существ • хост",["M4-3"]="Свет в темноте",["M4-8"]="Автопополнение топлива",["M4-11"]="Остаток света",["M4-9"]="Точное время • хост",["M4-12"]="До следующей фазы",
+ ["M4-16"]="Предметы и растения",["M4-24"]="Рыбалка в пруду",["M4-17"]="Ровные лунки 3×3, 10, 2×2",["M4-18"]="Посадка, уход, полив, сбор",["M4-19"]="Совместимые культуры",
+ ["M4-2"]="Будущее блюдо",["M4-20"]="Подходящие ингредиенты",["M4-5"]="Здоровье, сытость, рассудок",["M4-22"]="Книга рецептов Варли",["M4-4"]="Приручение, сытость • хост",["M4-10"]="Время верхом • хост"
+}
+local ext={
+ ["0"]="Управление макросами",["1"]="Сортировка экипировки",["2"]="Поворот камеры",["3"]="Быстрая смена предмета",["4"]="Предупреждения об атаках",["5"]="Просмотр свёртков",["6"]="Убрать снег с земли",["7"]="Быстрый перенос предметов",["8"]="Автобег",["9"]="Значок бифало",["10"]="Сезон и лунный цикл",["11"]="Повтор готовки (нужен 8)",["12"]="Очередь действий (нужен 8)",["13"]="Быстрый выбор заклинаний",["14"]="Перевод чата",["15"]="Вспашка (сторонняя)",["16"]="Тревога пожара",["17"]="Здоровье существ",["18"]="Телепорт Виноны",["19"]="Фиксация цели",["20"]="Управление миникартой",["21"]="Привязка бифало (нужен 8)",["22"]="Радиус яркоцвета",["23"]="Смена стороны",["24"]="Группировка предметов",["25"]="Защита своего бифало",["26"]="Расширенный чат",["27"]="Разметка посадки инжира",["28"]="Убрать эффекты безумия",["29"]="Убрать оттенок очков",["30"]="Часы Ванды",["31"]="Отступление Ванды",["32"]="Бесконечный граммофон",["33"]="Быстрый телепорт",["34"]="Не атаковать Абигейл",["35"]="Уведомления дронов WX",["36"]="Отметка корпуса WX",["37"]="Отключить речь мермов",["M1"]="Вернуть мермов домой",["M2"]="Защита WINbot",["M4"]="Открытие консоли",["M5"]="Скрыть интерфейс",["M6"]="Отдалить камеру",["M7"]="Температура персонажа",["M8"]="Сохранить мир",["M9"]="Макросы в браузере",["M10"]="Очистить историю консоли",["T1"]="Тест: бессмертие и крафт",["T2"]="Тест бифало",["T3"]="Удаление глазоцвета",["T4"]="Смена персонажа",["T5"]="Отладка браузера"
+}
+local extras={
+ ["Optional macro runner after setup"]="Дополнительный запуск макроса",
+ ["Optional Peek without razor"]="Просмотр без бритвы",
+ ["Optional Enable spell selection by swiping the virtual D-pad"]="Выбор заклинаний жестом",
+ ["Alternative HP data sender for high-HP mobs only"]="Только существа с большим HP",
+ ["Alternative Circular Map option"]="Круглая миникарта",
+ ["Optional minimap fade and remove button backgrounds"]="Прозрачная миникарта",
+ ["Optional minimap opacity styling"]="Настройка прозрачности",
+ ["Optional Run the upload/open-browser step"]="Открыть в браузере",
+ ["Remove the closest eyeplant"]="Убрать ближайший глазоцвет",
+ ["Optional Spawn 67 Moon Rock Idols"]="Создать лунные идолы",
+ ["Remove nearby idols"]="Убрать ближайшие идолы"
+}
+local icons={["M4-23"]="cane",["M4-25"]="perogies",["M4-1"]="deerclops_eyeball",["M4-6"]="spear",["M4-7"]="jellybeans",["17"]="healingsalve",["M4-3"]="lantern",["M4-8"]="lightbulb",["M4-11"]="minerhat",["M4-9"]="torch",["M4-12"]="pocketwatch_recall",["M4-16"]="backpack",["M4-24"]="fishingrod",["M4-17"]="farm_hoe",["M4-18"]="seeds",["M4-19"]="gardeneerhat",["M4-2"]="cookpot",["M4-20"]="cookbook",["M4-5"]="meatballs",["M4-22"]="portablecookpot_item",["M4-4"]="beef_bell",["M4-10"]="saddle_basic"}
+local function txt(parent,x,y,n,str,col)
+ local t=parent:AddChild(Text(CHATFONT or UIFONT,n,str));t:SetPosition(x,y,0);t:SetClickable(false);t:SetColour(unpack(col or {.97,.91,.79,1}));return t
+end
+local function rect(parent,x,y,w,h,col)
+ local im=mkBox(parent,x,y,w,h,col[1],col[2],col[3],col[4] or 1);im:SetClickable(false);return im
+end
+local function btn(parent,x,y,w,h,label,fn,col)
+ local b=parent:AddChild(ImageButton("images/global.xml","square.tex","square.tex","square.tex"));b:SetPosition(x,y,0)
+ b.image:ScaleToSize(w,h);b.image:SetTint(unpack(col or {.27,.22,.15,1}))
+ if b.SetFocusScale then b:SetFocusScale(1,1,1) end
+ local t=txt(b,0,0,25,label);b:SetOnClick(fn);return b,t
+end
+local function own(c) return c.num:match("^M4%-%d+$")~=nil end
+local function removeNow(c)
+ for i,p in ipairs(c.parts or {}) do if kindOf(p)=="remove" then execPart(p,i) end end
+end
+local function screenalive(self)
+ return self and self.inst and self.inst:IsValid()
+end
+local originalMsg=CS.Msg
+function CS:Msg(m)
+ if not screenalive(self) or not self.msg then return end
+ m=tostring(m or "")
+ if m:find("Added ",1,true) or m:find("Enabled ",1,true) then m="Сохранено. Нажми «Запуск» для применения."
+ elseif m:find("Disabled ",1,true) then m="Отключено в макросе."
+ elseif m:find("Ran ",1,true) then m="Команда запущена."
+ elseif m:find("Deleted ",1,true) then m="Удалено из макроса."
+ elseif m:find("Loading button placer",1,true) then m="Загрузка настройки кнопок..."
+ elseif m:find("Button placer",1,true) then m="Ошибка настройки кнопок: "..m
+ elseif m:find("Offline",1,true) or m:find("Network is tried",1,true) then m="Настройки сохранены."
+ end
+ self.msg:SetString(m)
+end
+function CS:List()
+ local map={};for _,c in ipairs(D.clips or {}) do map[c.num]=c end
+ local out={}
+ local function put(c,sub)
+  if not c then return end
+  local s,ch,a,b=status(c);out[#out+1]={c=c,s=s,ch=ch,a=a,b=b}
+  if sub then for _,x in ipairs(c.extras or {}) do out[#out+1]={c=c,x=x,s=s} end end
+ end
+ local gi=self.group or 1
+ if gi<7 then
+  for _,id in ipairs(groups[gi][2]) do put(map[id],not (own(map[id] or {num=""}))) end
+ else
+  for _,c in ipairs(D.clips or {}) do if not own(c) and c.num~="17" and not HIDDEN[c.num] then put(c,true) end end
+ end
+ return out
+end
+function CS:Scroll(n)
+ local count=#self:List()
+ self.top=math.max(1,math.min(math.max(1,count-5),self.top+n))
+ self:Refresh()
+end
+function CS:Refresh()
+ if not screenalive(self) then return end
+ for _,w in ipairs(self.rw or {}) do if w and w.inst and w.inst:IsValid() then w:Kill() end end;self.rw={}
+ local list=self:List();local page=math.max(1,math.floor(((self.top or 1)-1)/6)+1)
+ local pages=math.max(1,math.ceil(#list/6));page=math.min(page,pages);self.top=(page-1)*6+1
+ self.pgt:SetString(page.." / "..pages)
+ self.subtitle:SetString(groups[self.group][1].."  •  "..#list)
+ for i,b in ipairs(self.tabs) do b.image:SetTint(unpack(i==self.group and {.34,.43,.24,1} or {.24,.19,.13,1})) end
+ local statusname={on="Включено",off="Выключено",none="Не установлено",partial="Частично",tool="Инструмент"}
+ for j=1,6 do
+  local item=list[self.top+j-1]
+  if item then
+   local c,x=item.c,item.x;local s=item.s
+   local card=self.root:AddChild(Widget("QoLCard"));self.rw[#self.rw+1]=card
+   local col=(j-1)%2;local row=math.floor((j-1)/2);card:SetPosition(-299+col*598,115-row*146,0)
+   rect(card,0,0,578,134,{.19,.15,.10,1});rect(card,0,65,578,3,s=="on" and {.48,.72,.35,1} or {.43,.33,.20,1})
+   local name=x and (extras[x.p.label] or "Дополнительная часть "..x.k) or (own(c) and c.label or ext[c.num] or c.label)
+   local ic=icons[c.num];if ic and not x then
+    rect(card,-248,29,60,60,{.09,.075,.05,1})
+    local bind=rawget(_G,"MQ4_ICON_BIND");if bind then pcall(bind,card,ic,-248,29,48) end
+   end
+   local tx=ic and not x and 16 or 0
+   local title=txt(card,tx,38,27,name);if title.SetRegionSize then title:SetRegionSize(ic and not x and 478 or 545,34);title:SetHAlign(ANCHOR_MIDDLE) end
+   local details=x and ((x.kind=="alternative" and "Альтернатива") or (x.kind=="optional" and "Дополнительно") or "Удаление") or (desc[c.num] or (c.needsHost and "Требуются права хоста" or "Сторонняя команда"))
+   local d=txt(card,tx,8,21,details,{.83,.77,.65,1});if d.SetRegionSize then d:SetRegionSize(480,28);d:SetHAlign(ANCHOR_MIDDLE) end
+   local sy=-25
+   if x then
+    if x.pi then
+     local selected=D.pm[x.pi]~=nil
+     btn(card,-145,sy,200,40,selected and "Выключить" or "Выбрать",function() self:DoX(c,x) end)
+    end
+    btn(card,90,sy,200,40,"Запуск",function() self:RunX(c,x) end,{.27,.39,.22,1})
+   else
+    local lab=statusname[s] or "—"
+    txt(card,-215,-46,17,lab,COL[s] or {.85,.8,.7,1})
+    if s~="tool" then
+     btn(card,-135,sy,166,43,s=="on" and "Выкл." or "Вкл.",function() self:Do(c) end,s=="on" and {.38,.23,.17,1} or {.27,.39,.22,1})
+    end
+    local _,runtext=btn(card,45,sy,150,43,"Запуск",function() self:Run(c,nil) end,{.27,.32,.23,1})
+    if s~="tool" and s~="none" then
+     btn(card,202,sy,134,43,"Удалить",function()
+      if own(c) then
+       if self.darmed~=c then self.darmed=c;self:Msg("Нажми «Удалить» ещё раз.");return end
+       self.darmed=nil;deletePis(c,c.pis);removeNow(c);self:Msg("Удалено.");self:Refresh()
+      else self:Del(c,nil,nil) end
+     end,{.36,.19,.16,1})
+    end
+   end
+  end
+ end
+end
+function CS:ShowMode()
+ if self.modeText then self.modeText:SetString(self.localFirst and "Офлайн" or "Онлайн") end
+end
+-- No global touch listeners in this layout: paging and taps never fight each other.
+]==]
+local constructor=[==[
+local CS = Class(Screen, function(self)
+ Screen._ctor(self,"MWTestCmdScreen")
+ self.fi,self.top,self.rw,self.group=1,1,{},1
+ rawset(_G,"MW_CSS_INSTANCE",self)
+ local shade=self:AddChild(Image("images/global.xml","square.tex"));shade:SetVAnchor(ANCHOR_MIDDLE);shade:SetHAnchor(ANCHOR_MIDDLE);shade:ScaleToSize(4500,2600);shade:SetTint(.03,.025,.02,.72);shade:SetClickable(false)
+ local r=self:AddChild(Widget("root"));self.root=r
+ r:SetVAnchor(ANCHOR_MIDDLE);r:SetHAnchor(ANCHOR_MIDDLE);r:SetScaleMode(SCALEMODE_PROPORTIONAL)
+ self:BuildQoL()
+end)
+
+]==]
+local build=[==[
+function CS:BuildQoL()
+ local r=self.root
+ rect(r,0,0,1230,690,{.12,.095,.065,1});rect(r,0,341,1230,5,{.69,.53,.28,1})
+ txt(r,-375,301,37,"DST • ПАНЕЛЬ QoL",{1,.88,.58,1})
+ self.subtitle=txt(r,220,301,26,"")
+ btn(r,527,301,146,52,"Закрыть",function() if TheFrontEnd:GetActiveScreen()==self then TheFrontEnd:PopScreen() end end,{.40,.22,.17,1})
+ self.tabs={}
+ for i,g in ipairs(groups) do local idx=i
+  self.tabs[i]=btn(r,-510+(i-1)*170,235,158,51,g[1],function() self.group=idx;self.top=1;self.darmed=nil;self:Refresh() end)
+ end
+ btn(r,-515,-300,150,52,"Настройка",function() self:OpenMover() end,{.23,.32,.38,1})
+ btn(r,-333,-300,170,52,"Макрос",function() self:RunRunner() end,{.27,.39,.22,1})
+ btn(r,-130,-300,92,52,"‹",function() self.top=math.max(1,self.top-6);self:Refresh() end)
+ self.pgt=txt(r,0,-300,27,"1 / 1")
+ btn(r,130,-300,92,52,"›",function() self.top=self.top+6;self:Refresh() end)
+ local _,mt=btn(r,331,-300,148,52,"Онлайн",function() self:ToggleMode() end);self.modeText=mt
+ btn(r,518,-300,160,52,"Офлайн",function() self:SaveOffline() end)
+ self.msg=txt(r,0,-253,23,"Выбери раздел и команду",{.95,.84,.59,1})
+ if self.msg.SetRegionSize then self.msg:SetRegionSize(1170,32);self.msg:SetHAlign(ANCHOR_MIDDLE) end
+ getP("mw_off_mode",function(m) if screenalive(self) then self.localFirst=m~=nil and m:sub(1,1)=="1";self:ShowMode() end end)
+ self:Refresh()
+end
+]==]
+-- All patched functions are defined before open() invokes the constructor.
+local ca=r:find("local CS = Class(Screen, function(self)",1,true)
+local cb=r:find("function CS:Reload()",1,true)
+local oa=r:find("local function open()",1,true)
+if ca and cb and oa and ca<cb and cb<oa then
+ local original=r
+ r=r:sub(1,ca-1)..constructor..r:sub(cb,oa-1)..ui..build..r:sub(oa)
+ if not loadstring(r) then r=original end
+end
 local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring(e)) end end,"GET")
 return
 end
@@ -787,7 +982,7 @@ local function launch()
   p._mq178r=nil
  end
  if p and p._mq178_requests then for k,v in pairs(p._mq178_requests) do p._mq178_requests[k]=v+1 end end
- Networking_SystemMessage("QoL 1.7.8 R13: Russian farm + seeds")
+ Networking_SystemMessage("QoL 1.7.8 R14: новое меню и огород")
  TheSim:SetPersistentString("mq4_pack",s,false,function()
   local ok,err=pcall(function() rawset(_G,"MW_CSS_OPENING",false);f()("menu") end)
   if not ok then Networking_SystemMessage(tostring(err)) end
@@ -800,7 +995,7 @@ TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile
   TheSim:SetPersistentString("mq6_pack",a,false,function()
    TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./d12d855ddfcb8720b19283ed0c5f7373ce74c01f/farm_warly_ru_r13.lua",function(c,d)
     if c and d then local m,e=loadstring(c);if not m then Networking_SystemMessage(tostring(e));return end;TheSim:SetPersistentString("mq7_pack",c,false,function()
-     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./baa15fa8539d607b7f6235aebfb3835fb796e39f/farm_plant_ru_r13.lua",function(g,h)
+     TheSim:QueryServer("https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./7fb0d4af7c698466d379f77ce23142f1a092e224/farm_plant_ui_r14.lua",function(g,h)
       if not g or not h then Networking_SystemMessage("Smart planting download failed");launch();return end
       local m,e=loadstring(g);if not m then Networking_SystemMessage(tostring(e));return end
       TheSim:SetPersistentString("mq7_plant",g,false,launch)
