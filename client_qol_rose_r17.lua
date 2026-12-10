@@ -667,7 +667,7 @@ return function(k,on)
  if k=='rarity' and Q.raritymarks then for _,w in pairs(Q.raritymarks) do if valid(w) then w:Kill() end end;Q.raritymarks=nil end
  if not on then say(k..' off');return end
  if k=='localburn' then
-  local w=panel(k,-305,-207);w:SetClickable(false);local set=image(w,'lantern',-73,0,40);local t=label(w,24,0,25,'Свет ~ --:--')
+  local w=panel(k,-410,-207);w:SetClickable(false);local set=image(w,'lantern',-73,0,40);local t=label(w,24,0,25,'Свет ~ --:--')
   local keys={lantern='LANTERN_LIGHTTIME',torch='TORCH_FUEL',minerhat='MINERHAT_LIGHTTIME'}
   local previous
   tick(k,.5,function()
@@ -682,7 +682,7 @@ return function(k,on)
    show(w,true)
   end)
  elseif k=='day' then
-  local w=panel(k,-305,-121);w:SetClickable(false);local set=image(w,'pocketwatch_recall',-73,0,40);local t=label(w,25,0,23,'Сутки --:--')
+  local w=panel(k,-410,-121);w:SetClickable(false);local set=image(w,'pocketwatch_recall',-73,0,40);local t=label(w,25,0,23,'Сутки --:--')
   local old
   tick(k,.5,function()
    if TheWorld:HasTag('cave') then show(w,false);return end
@@ -817,7 +817,7 @@ return function(k,on)
    visit(p.HUD.controls or p.HUD,0)
   end)
  elseif k=='gather' then
-  local w=panel(k,-305,-385);local IB=require('widgets/imagebutton');local b=w:AddChild(IB('images/hud.xml','equip_slot.tex','equip_slot.tex','equip_slot.tex'));b:SetScale(1.05);b:SetPosition(-63,0,0);b.image:SetTint(.81,.59,.72,1)
+  local w=panel(k,-410,-385);local IB=require('widgets/imagebutton');local b=w:AddChild(IB('images/hud.xml','equip_slot.tex','equip_slot.tex','equip_slot.tex'));b:SetScale(1.05);b:SetPosition(-63,0,0);b.image:SetTint(.81,.59,.72,1)
   local bind=rawget(_G,'MQ4_ICON_BIND');if bind then bind(b,'backpack',0,0,44,'PICK') else local art=b:AddChild(Text(NUMBERFONT,16,'PICK'));art:SetClickable(false) end
   local t=label(w,30,0,23,'Сбор: выкл');local mode=0;local lasttarget,lasttime;local modes={'выкл','вещи','растения','всё'};local attempts={}
   local function toggle() if edit() or not playing() then return end;mode=(mode+1)%4;attempts={};t:SetString('Сбор: '..modes[mode+1]);if mode>0 then t:SetColour(.70,.93,.76,1) else t:SetColour(.98,.91,.95,1) end end
