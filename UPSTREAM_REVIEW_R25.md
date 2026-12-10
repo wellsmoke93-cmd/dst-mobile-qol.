@@ -60,3 +60,9 @@ All 53 catalog entries (146 snippets) classified by scope and compatibility. Thi
 | T3 | CLEANER EYE | Исключено | Удаляет предметы мира |
 | T4 | CHARACTER SWAPPING SETUP | Исключено | Удаляет портал, создаёт сущности |
 | T5 | PROBE TO BROWSER: PREFIX (P>) | Исключено | Отправляет текст наружу и перехватывает чат |
+
+## Static validation findings
+
+The Lua 5.1-style grammar checker parsed 145 of 146 original snippets. Entry 14 (chat translation) contains `gsub([[[^%w]]], ...)`, where the closing long-bracket delimiter leaves a stray `]`. This minimal expression also fails in an actual Lua 5.4 compiler. Use `gsub([=[[^%w]]=], ...)` instead. The corrected pattern compiled successfully. The original translation command remains outside automatic execution because it sends selected chat text to an external service.
+
+The original catalog is intentionally not fetched or executed during Studio menu opening. Commands labelled 'Отдельно' and 'Частично' have not been certified in DST Mobile; source inspection alone cannot establish runtime compatibility.
