@@ -498,7 +498,7 @@ local choice=1
 -- No watering mode, no separate farm options screen.
 local choices={{4,'Умный',false,'gardeneerhat',nil,'smart'},{4,'Сем. +',false,'garlic_seeds',nil,'nursery'},{4,'4+4',true,'potato_seeds'},{4,'Баланс',false,'gardeneerhat'},{3,'Вид',false,'carrot_seeds'},{3,'Семена',false,'seeds','seeds'},{1,'Уход',false,'gardeneerhat'},{2,'Сбор',false,'pumpkin'}}
 local sizechoice=1;local sizes={4,2,1};local scope=4;Q.smartscope=4
-local pending,seedname,plan,manualtile,search,worktiles,searchkey;local attempts={};local watered={};local nextPlan=0;local planted=0;local returnnext=0
+local pending,seedname,plan,manualtile,search,worktiles,searchkey;local attempts={};local watered={};local tilled={};local tillpending;local nextCare=0;local nextPlan=0;local planted=0;local returnnext=0
 local expanded=false;Q.farmoptions=false
 local selectmode,reset,startstop
 local b,set=button(w,'potato_seeds',-85,18,function()
@@ -532,7 +532,7 @@ function t:SetString(msg)
  end
 end
 reset=function()
-pending=nil;attempts={};watered={};nextPlan=0;Q.smartwarning=nil;seedname=nil;plan=nil;search=nil;searchkey=nil;manualtile=nil;worktiles=nil;planted=0;returnnext=0;Q.farmWait=nil;Q.smartplan=nil;Q.preview=nil
+pending=nil;attempts={};watered={};tilled={};tillpending=nil;nextCare=0;nextPlan=0;Q.smartwarning=nil;seedname=nil;plan=nil;search=nil;searchkey=nil;manualtile=nil;worktiles=nil;planted=0;returnnext=0;Q.farmWait=nil;Q.smartplan=nil;Q.preview=nil
 end
 local function finish(message,keepplan)
 mode=0;Q.farmmode=0;pending=nil;search=nil;searchkey=nil;worktiles=nil;gotext:SetString('ПУСК');gotext:SetColour(.70,.93,.76,1);t:SetString(message)
@@ -646,8 +646,8 @@ local function smartplots(anchor,scope)
  if not list and scope>=2 then list=chooseplots(anchor,2) end
  return list or chooseplots(anchor,1)
 end
-local function nurseryplan(anchor,scope,rareonly,preferrare)
- local tiles=smartplots(anchor,scope);if not tiles then return nil,'Prepare clean plots' end
+local function nurseryplan(anchor,scope,rareonly,preferrare,locked)
+local tiles=locked or smartplots(anchor,scope);if not tiles then return nil,'Prepare clean plots' end
  local season=TheWorld.state.season;local st=stock();local map=TheWorld.Map
  local choices={};local safeCount=0;local heldCount=0
  for n,c in pairs(st) do
@@ -730,12 +730,12 @@ if not n and not rareonly and (st.seeds or 0)>0 then n='seeds' end
  local count=0;for _ in pairs(ids) do count=count+1 end
  return {jobs=jobs,done={},season=season,description=table.concat(desc,' + '),totaldescription=table.concat(desc,' + '),perTile=0,required=required,unused=0,tile=anchor,tiles=ids,scope=count,score=0,shape='Семенной участок',expected=expected,nursery=true}
 end
-local function smartplan(anchor,scope,kind)
- if kind=='nursery' then return nurseryplan(anchor,scope,false,true) end
+local function smartplan(anchor,scope,kind,locked)
+if kind=='nursery' then return nurseryplan(anchor,scope,false,true,locked) end
  -- Rare stock gets a dedicated family plot before bulk planting.
- local rare=nurseryplan(anchor,scope,true,true)
+local rare=nurseryplan(anchor,scope,true,true,locked)
  if rare then return rare end
- local tiles=smartplots(anchor,scope) or {};local permitted={};local origins={}
+local tiles=locked or smartplots(anchor,scope) or {};local permitted={};local origins={}
  for _,tile in ipairs(tiles) do
   permitted[tile.id]=true
   local aa,bb=tile.id:match('^(%-?%d+),(%-?%d+)$');origins[#origins+1]={tonumber(aa),tonumber(bb)}
@@ -747,7 +747,7 @@ local function smartplan(anchor,scope,kind)
    for _,o in ipairs(origins) do local pl=makeplan(n,false,true,o,permitted);if pl then return pl end end
   end
  end
- return nurseryplan(anchor,scope,false,false)
+return nurseryplan(anchor,scope,false,false,locked)
 end
 -- Recheck the real grid after a coroutine yield or a completed planting.
 -- Only accept plants matching the original plan; never fill a reserved centre.
@@ -866,6 +866,59 @@ local function smartcare(pc,inv,tiles,now)
  Q.smartwarning=weed+rot>0 and ('Сорняки/гниль: '..(weed+rot)) or ready>0 and 'Жду созревания семьи' or nil
  return false
 end
+-- Equipped hoe enables normal till actions on clean selected tiles only.
+local function moundat(x,z)
+ for _,e in ipairs(TheSim:FindEntities(x,0,z,.30,nil,{'INLIMBO','FX','DECOR','NOCLICK','NOBLOCK'},{'soil','farm_plant'})) do
+  if e:IsValid() and (e:HasTag('soil') or e:HasTag('farm_plant')) then return true end
+ end
+ return false
+end
+local function smarttill(pc,inv,tiles,now)
+ local held=inv:GetEquippedItem(EQUIPSLOTS.HANDS)
+ if not held or not (held.prefab=='farm_hoe' or held.prefab=='golden_farm_hoe' or held:HasTag('farmtiller')) then tillpending=nil;return false end
+ if tillpending then
+  if moundat(tillpending.x,tillpending.z) then tillpending=nil
+  elseif now<tillpending.deadline then return true
+  else tillpending=nil end
+ end
+ local st=stock();local useful=(st.seeds or 0)>0
+ for n,c in pairs(st) do if n~='seeds' and c>0 and seasonfit(n,TheWorld.state.season) then useful=true;break end end
+ if not useful then return false end
+ local x,y,z=p.Transform:GetWorldPosition();local map=TheWorld.Map
+ local best,dist
+ local spacing=math.max(1.25,TUNING.FARM_TILL_SPACING or 1.25)+.025
+ for _,tile in ipairs(tiles) do
+  if map:GetTileAtPoint(tile.x,0,tile.z)==WORLD_TILES.FARMING_SOIL then
+   local count,blocked=0,false
+   for _,e in ipairs(TheSim:FindEntities(tile.x,0,tile.z,3.1,nil,{'INLIMBO'},{'soil','farm_plant','farm_plant_killjoy'})) do
+    if e:IsValid() then
+     local ex,ey,ez=e.Transform:GetWorldPosition();local ix,iz=map:GetTileCoordsAtPoint(ex,ey,ez)
+     if ix..','..iz==tile.id then
+      if e:HasTag('farm_plant_killjoy') or e:HasTag('farm_plant') then blocked=true
+      elseif e:HasTag('soil') and not e:HasTag('NOCLICK') and not e:HasTag('NOBLOCK') then count=count+1 end
+     end
+    end
+   end
+   if not blocked and count<9 then
+    for j=-1,1 do for i=-1,1 do
+     local px,pz=tile.x+i*spacing,tile.z+j*spacing
+     local id=tile.id..':'..i..':'..j;local attempt=tilled[id] or {n=0,next=0}
+     local d=(px-x)^2+(pz-z)^2
+     if d<=36 and attempt.n<3 and now>=attempt.next and not moundat(px,pz) and map:CanTillSoilAtPoint(px,0,pz) and (not dist or d<dist) then
+      best,dist={x=px,z=pz,id=id},d
+     end
+    end end
+   end
+  end
+ end
+ if best then
+  local attempt=tilled[best.id] or {n=0};attempt.n=attempt.n+1;attempt.next=now+3;tilled[best.id]=attempt
+  if pointaction(pc,best.x,best.z,ACTIONS.TILL) then
+   best.deadline=now+7;tillpending=best;t:SetString('Готовлю лунки 3×3');return true
+  end
+ end
+ return false
+end
 local nextVis=0;local near,visible=false,false
 show(w,false)
 tick(.30,function()
@@ -919,7 +972,11 @@ if mode==4 and smartkind then
  for _,q in ipairs(worktiles) do if (q.x-x)^2+(q.z-z)^2<=64 then close=true end end
  if not close then finish('Вне выбранного огорода');return end
  if not plan and not search then
-  if smartcare(pc,inv,worktiles,now) then nextPlan=0;return end
+  if now>=nextCare then
+   nextCare=now+.65
+   if smartcare(pc,inv,worktiles,now) then nextPlan=0;return end
+  end
+  if smarttill(pc,inv,worktiles,now) then nextPlan=0;return end
   if now<nextPlan then return end
  end
 end
@@ -940,7 +997,7 @@ if smartkind then
 end
 local sig=anchor..':'..TheWorld.state.season..':'..plotstamp(sx,sz);local st=stock();local names={};for n in pairs(st) do names[#names+1]=n end;table.sort(names);for _,n in ipairs(names) do sig=sig..':'..n..'='..st[n] end
 if searchkey~=sig then search=nil;searchkey=sig end
-search=search or coroutine.create(function() if smartkind then return smartplan(manualtile,scope,smartkind) end;return makeplan(scope,choices[choice][3]) end)
+search=search or coroutine.create(function() if smartkind then return smartplan(manualtile,scope,smartkind,worktiles) end;return makeplan(scope,choices[choice][3]) end)
 local ok,result,why=coroutine.resume(search)
 if not ok then error(result) end
 if coroutine.status(search)~='dead' then t:SetString('Подбираю схему...');return end
@@ -952,7 +1009,7 @@ end
 if smartkind then say((plan.nursery and 'Семенной участок: ' or 'Схема: ')..plan.totaldescription..' | '..plan.scope..' т.') end
 end
 if plan.season~=TheWorld.state.season then
- local season=TheWorld.state.season;for _,job in ipairs(plan.jobs) do if not plan.done[job.id] and job.crop~='seeds' and not defs[job.crop].good_seasons[season] then finish('Сезон сменился: '..name(job.crop));return end end
+ local season=TheWorld.state.season;for _,job in ipairs(plan.jobs) do if not plan.done[job.id] and job.crop~='seeds' and not defs[job.crop].good_seasons[season] then if smartkind then plan=nil;Q.smartplan=nil;search=nil;searchkey=nil;nextPlan=now+1;t:SetString('Новый сезон: новый план');return end;finish('Сезон сменился: '..name(job.crop));return end end
  plan.season=season
 end
 local px,pz=TheWorld.Map:GetTileCoordsAtPoint(x,y,z);if not smartkind and not plan.tiles[px..','..pz] then t:SetString('Вернись на выбранные грядки');return end
