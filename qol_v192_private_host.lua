@@ -13,8 +13,8 @@ local function installPresentation(p)
    q:SetPosition(x+dx,y+dy,0);q:ScaleToSize(ww,hh);q:SetTint(r,g,b,a);q:SetClickable(false);return q
   end
   -- HUD only: one translucent backing and a hairline accent.
-  layer(0,0,w,h,.075,.05,.09,.18)
-  layer(0,h/2-1,w-5,2,.84,.57,.72,.32)
+  layer(0,0,w,h,.075,.05,.09,.68)
+  layer(0,h/2-1,w-5,2,.84,.57,.72,.70)
  end
  rawset(_G,"MQ4_THEME_CARD",themeCard)
  local alternatives={
@@ -622,7 +622,9 @@ function CS:Refresh()
  local list=self:List();local page=math.max(1,math.floor(((self.top or 1)-1)/4)+1)
  local pages=math.max(1,math.ceil(#list/4));page=math.min(page,pages);self.top=(page-1)*4+1
  self.pgt:SetString(page.." / "..pages)
- self.subtitle:SetString(groups[self.group][1].."  •  "..#list)
+ local b=rawget(_G,"MQ192_BRIDGE");local st=b and b.state
+ local states={["local"]="Локально",ready="Связь есть",checking="Проверка связи",failed="Нет ответа",unsupported="Нет RPC",idle="Не проверено"}
+ self.subtitle:SetString(groups[self.group][1].."  •  "..#list.."  |  "..(states[st] or "Нет связи"))
  for i,b in ipairs(self.tabs) do b.image:SetTint(unpack(i==self.group and {.57,.33,.49,1} or {.26,.17,.28,1})) end
  local statusname={on="Подключено",off="Остановлено",none="Не установлено",partial="Частично",tool="Инструмент",saved="Сохранено, не запущено",unavailable="Нет приватной связи"}
  for j=1,4 do
@@ -650,6 +652,12 @@ function CS:Refresh()
     btn(card,108,sy,192,54,"Запуск",function() self:RunX(c,x) end,{.45,.28,.43,1})
    else
     local lab=statusname[s] or "—"
+    local bridge=rawget(_G,"MQ192_BRIDGE")
+    if s=="unavailable" and bridge then
+     if bridge.state=="checking" then lab="Проверяется связь..."
+     elseif bridge.state=="unsupported" then lab="RPC не поддерживается"
+     elseif bridge.state=="failed" then lab="Нет ответа сервера" end
+    end
     if own(c) and s=="on" then local state=rawget(_G,"MQ4_ACTIVITY");local activity=state and state(qolkey(c));if activity then lab=activity end
     elseif not own(c) and s=="on" then lab="Сохранено в макросе" end
     local st=txt(card,0,-15,25,lab,s=="on" and {.72,.93,.76,1} or {.85,.73,.83,1});fit(st,lab,430,33,25,19)
@@ -657,14 +665,14 @@ function CS:Refresh()
      local hasSaved=item.saved~="none";local unavailable=s=="unavailable"
      if not unavailable then
       btn(card,(hasSaved or s=="on") and -110 or 0,sy,200,54,s=="on" and "Выключить" or "Включить",function() self:Do(c) end,s=="on" and {.41,.26,.35,1} or {.30,.43,.35,1})
+     else
+      btn(card,hasSaved and -110 or 0,sy,200,54,"Проверить связь",function() local b=rawget(_G,"MQ192_BRIDGE");if b and b.probe then b.probe();self:Msg("Проверяю адресную связь с сервером.") else self:Msg("Установи QoL повторно.") end end)
      end
      if hasSaved or s=="on" then
-      btn(card,unavailable and 0 or 110,sy,200,54,"Удалить",function()
+      btn(card,110,sy,200,54,"Удалить",function()
        if self.darmed~=c or GetTime()>(self.deleteUntil or 0) then self.darmed=c;self.deleteUntil=GetTime()+4;self:Msg("Подтверди удаление повторным нажатием.");return end
        self.darmed=nil;local ok,err=removeNow(c);if not ok then self:Msg("Ошибка: "..tostring(err));return end;deletePis(c,c.pis);self:Msg("Модуль остановлен и удалён.");self:Refresh()
       end,{.41,.22,.30,1})
-     elseif unavailable then
-      btn(card,0,sy,230,54,"Подключить",function() local b=rawget(_G,"MQ192_BRIDGE");if b and b.probe then b.probe();self:Msg("Проверяю адресную связь с сервером.") else self:Msg("Установи QoL повторно.") end end)
      end
     else
      if s~="tool" then btn(card,-151,sy,138,54,s=="on" and "Выкл." or "Вкл.",function() self:Do(c) end,s=="on" and {.41,.26,.35,1} or {.30,.43,.35,1}) end
@@ -731,7 +739,12 @@ function CS:BuildQoL()
  btn(r,-130,-300,92,52,"‹",function() self.top=math.max(1,self.top-4);self:Refresh() end)
  self.pgt=txt(r,0,-300,30,"1 / 1")
  btn(r,130,-300,92,52,"›",function() self.top=self.top+4;self:Refresh() end)
- btn(r,331,-300,148,52,"Проверка",function() local diag=rawget(_G,"MQ192_DIAG");if diag then diag();self:Msg("Состояния модулей выведены в локальный чат.") end end)
+ btn(r,331,-300,148,52,"Связь",function()
+  local b=rawget(_G,"MQ192_BRIDGE")
+  if b and b.ready and b.ready() then self:Msg("Приватная связь подтверждена.")
+  elseif b and b.probe then b.probe();self:Msg("Проверяю сервер. Общий чат не используется.")
+  else self:Msg("Адресная связь недоступна.") end
+ end)
  btn(r,518,-300,160,52,"Список",function() self:Reload() end)
  self.msg=txt(r,100,-262,25,"Выбери раздел и команду",{.95,.81,.91,1})
  if self.msg.SetRegionSize then self.msg:SetRegionSize(995,36);self.msg:SetHAlign(ANCHOR_MIDDLE) end
@@ -895,7 +908,7 @@ if scan then code=code..'local function scan() '..scan..' end;local last,lastsen
 if not remote(code) and scan and k~="food" then error("Нет приватной связи с сервером") end
 end
 local function watchdog(w)
-p:DoTaskInTime(6,function() if Q[k]==w and not w.got then note(k..': нет серверных данных (требуется хост)') end end)
+p:DoTaskInTime(6,function() if Q[k]==w and not w.got then note(k..': нет данных от сервера') end end)
 end
 local function name(n) return STRINGS.NAMES[n:upper()] or n end
 local availability=rawget(_G,"MQ4_AVAILABLE")
@@ -1422,7 +1435,7 @@ end
 table.sort(out);return #out>0 and table.concat(out) or 'none'
 ]=] end
 server(task,1,'M5X:'..k..':',scan)
-p:DoTaskInTime(6,function() if Q[k]==w and not received then note(k..': нет серверных данных (требуется хост)') end end)
+p:DoTaskInTime(6,function() if Q[k]==w and not received then note(k..': нет данных от сервера') end end)
 else error('Unknown feature '..tostring(k)) end
 note(k..' enabled')
 end
@@ -1483,10 +1496,11 @@ end
 ]==]
 local function silenceLegacy(p)
  assert(loadstring(stopLegacy..'stop(ThePlayer)'))()
- local admin=false;if not TheWorld.ismastersim and TheNet.GetIsServerAdmin then local ok,v=pcall(TheNet.GetIsServerAdmin,TheNet);admin=ok and v end
- if not TheWorld.ismastersim and admin and type(p.userid)=='string' and p.userid~='' then
+ local uid=p.userid
+ if (type(uid)~="string" or uid=="") and TheNet.GetUserID then local ok,v=pcall(TheNet.GetUserID,TheNet);if ok then uid=v end end
+ if not TheWorld.ismastersim and type(uid)=='string' and uid~='' and TheNet.SendRemoteExecute then
   local x,y,z=p.Transform:GetWorldPosition()
-  local body=stopLegacy..'for _,q in ipairs(AllPlayers or {}) do if q.userid=='..string.format('%q',p.userid)..' then stop(q);break end end'
+  local body=stopLegacy..'for _,q in ipairs(AllPlayers or {}) do if q.userid=='..string.format('%q',uid)..' then stop(q);break end end'
   local ok,e=pcall(TheNet.SendRemoteExecute,TheNet,body,x,z)
   if not ok then Networking_SystemMessage('QoL: не удалось остановить старые серверные задачи: '..tostring(e)) end
  end
@@ -1616,7 +1630,8 @@ local function launch()
     rawset(_G,"MQ4_ACTIVITY",function(k)
      local p=ThePlayer;if not p then return nil end
      local a=p._mq178r and p._mq178r[k];local f=p._mq7;local c=p._mq6;local q=p._mq4
-     if a then if not a.active then return "Подключено • остановлено" end;return p._mqpause and "На паузе" or "Автоматизация активна" end
+     local avail=rawget(_G,"MQ4_AVAILABLE");if avail and not avail(k) then return "Нет приватной связи" end
+     if a then if not a.active then return "HUD включён • автоматика выкл." end;return p._mqpause and "На паузе" or "Автоматизация активна" end
      if k=="kitchen" then local v=p._mqkitchen;if v and v.active then return p._mqpause and "На паузе" or "Готовка активна" end;return "Готово к запуску" end
      if k=="farm" then if f and (f.farmmode or 0)>0 then return p._mqpause and "На паузе" or f.smartidle and "Ожидает урожай" or "Автоматизация активна" end;return "Готово к запуску" end
      if k=="till" then return f and f.tilling and (p._mqpause and "На паузе" or "Вспашка активна") or "Готово к запуску" end
@@ -1676,11 +1691,11 @@ local token={}
 rawset(_G,"MQ4_BOOT_TOKEN",token)
 local base="https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./"
 local modules={
- {"mq192_bridge","30726034721120329e3dcd6ae7dfeaa2387861bd/private_bridge_r32.lua"},
+ {"mq192_bridge","0e827f7cbea5fac3e32d6231cea9d01a657c7642/private_bridge_r32.lua"},
  {"mq187_client","ece449a42bcd45fc6c971c9f3a5dc45545185d96/client_qol_lifecycle_r29.lua"},
  {"mq187_farm","2856cab8502523a35aa938ee11572887040cde42/farm_warly_context_r27.lua"},
  {"mq187_plant","22dbfc46c824589da663ad2523e9ee4a31dde9cd/farm_plant_smart_r29.lua"},
- {"mq187_kitchen","de139fae5077eb1ae0d11817e3870e4c5e088bb8/smart_kitchen_lifecycle_r29.lua"},
+ {"mq187_kitchen","f0d59fff61f0cb60d48867374f73639e8d68a4d9/smart_kitchen_r32.lua"},
  {"mq187_mover","2925d1c518a3b93956b7fc0da2a49c4e416cea5f/btnplacer_audited_r24.lua"},
   {"mq187_menu","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/c7607434e83bcad1b2d4f6aade5b5b35ff132fd9/commandscreen.lua"},
  {"mq191_catalog","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/c7607434e83bcad1b2d4f6aade5b5b35ff132fd9/contents.json"},
