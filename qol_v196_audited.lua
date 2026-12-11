@@ -668,13 +668,15 @@ function CS:Refresh()
     elseif not own(c) and s=="on" then lab="Сохранено в макросе" end
     local st=txt(card,0,-15,25,lab,s=="on" and {.72,.93,.76,1} or {.85,.73,.83,1});fit(st,lab,430,33,25,19)
     if own(c) then
-     local hasSaved=item.saved~="none";local unavailable=s=="unavailable"
+     local hasSaved=item.saved~="none";local unavailable=s=="unavailable";local pending=rawget(_G,"MQ196_PENDING");local waiting=pending and pending(qolkey(c))
      if not unavailable then
       btn(card,(hasSaved or s=="on") and -110 or 0,sy,200,54,s=="on" and "Выключить" or "Включить",function() self:Do(c) end,s=="on" and {.41,.26,.35,1} or {.30,.43,.35,1})
      else
-      btn(card,hasSaved and -110 or 0,sy,200,54,"Проверить связь",function() local b=rawget(_G,"MQ192_BRIDGE");if b and b.probe then b.probe();self:Msg("Проверяю адресную связь с сервером.") else self:Msg("Установи QoL повторно.") end end)
+      btn(card,(hasSaved or waiting) and -110 or 0,sy,200,54,"Проверить связь",function() local b=rawget(_G,"MQ192_BRIDGE");if b and b.probe then b.probe();self:Msg("Проверяю адресную связь с сервером.") else self:Msg("Установи QoL повторно.") end end)
      end
-     if hasSaved or s=="on" then
+     if waiting and not hasSaved then
+      btn(card,110,sy,200,54,"Отменить",function() local ok,err=qolApply(c,false);if not ok then self:Msg("Ошибка: "..tostring(err)) else self:Msg("Автозапуск отменён.") end;self:Refresh() end)
+     elseif hasSaved or s=="on" then
       btn(card,110,sy,200,54,"Удалить",function()
        if self.darmed~=c or GetTime()>(self.deleteUntil or 0) then self.darmed=c;self.deleteUntil=GetTime()+4;self:Msg("Подтверди удаление повторным нажатием.");return end
        self.darmed=nil;local ok,err=removeNow(c);if not ok then self:Msg("Ошибка: "..tostring(err));return end;deletePis(c,c.pis);self:Msg("Модуль остановлен и удалён.");self:Refresh()
@@ -1548,13 +1550,14 @@ local function silenceLegacy(p)
  if ChatHistory and ChatHistory.MWH then for _,key in ipairs({'hpb','mhp','mdm','mbk'}) do ChatHistory.MWH[key]=nil end end
  p._hd=nil
 end
-local function migrateLegacyMacros(p,done)
+local function migrateLegacyMacros(p,done,guard)
+ local function current() return ThePlayer==p and p:IsValid() and (not guard or guard()) end
  local keys={'mw_macro','mw_macro_off','mw_macro_sv'}
  local function step(i)
-  if ThePlayer~=p or not p:IsValid() then return end
+  if not current() then return end
   if i>#keys then local ok,e=pcall(done);if not ok then Networking_SystemMessage("QoL запуск: "..tostring(e)) end;return end
   TheSim:GetPersistentString(keys[i],function(ok,data)
-   if ThePlayer~=p or not p:IsValid() then return end
+   if not current() then return end
    if not ok or type(data)~='string' then step(i+1);return end
    local lines={};local changed=false;local wasHP=false;local wasMount=false
    for line in data:gmatch('[^\n]+') do
@@ -1572,7 +1575,7 @@ local function migrateLegacyMacros(p,done)
    if wasMount and i<3 and not data:find('assert(loadstring(s))()("mountstats",true)',1,true) then
     lines[#lines+1]='LTheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()("mountstats",true) end);if not a then Networking_SystemMessage(tostring(e)) end end) --M'
    end
-   if changed then TheSim:SetPersistentString(keys[i],table.concat(lines,'\n'),false,function(written) if written==false then Networking_SystemMessage("QoL: не удалось очистить "..keys[i]);return end;step(i+1) end) else step(i+1) end
+   if changed then TheSim:SetPersistentString(keys[i],table.concat(lines,'\n'),false,function(written) if not current() then return end;if written==false then Networking_SystemMessage("QoL: не удалось очистить "..keys[i]);step(i+1);return end;step(i+1) end) else step(i+1) end
   end)
  end
  step(1)
@@ -1649,13 +1652,8 @@ local function launch()
    if ThePlayer~=p or not p:IsValid() then return end
   local ok,err=pcall(function()
    installMenuButton(ThePlayer)
-   rawset(_G,"MQ187_DIAG",function()
-    local q=ThePlayer;if not q or not q:IsValid() then return end
-    local k=q._mqkitchen;local farm=q._mq7;local a=q._mq178r
-    local function flag(x) return x and "ON" or "OFF" end
-    Networking_SystemMessage("QoL R32 | Пауза "..flag(q._mqpause).." | Kitchen "..flag(k and k.active).." | Farm "..tostring(farm and farm.farmmode or 0).." | Gather module "..flag(q._mq6 and q._mq6.gathertask).." | Fishing "..flag(a and a.fishing and a.fishing.active))
-   end)
    local apply=f()
+    local pending={}
     local cache=rawget(_G,"MQ4_MODULE_CACHE");local bridge=assert(loadstring(assert(cache and cache.mq192_bridge,"Нет модуля приватной связи")))()(p)
     rawset(_G,"MQ192_PROBE",function() if bridge.probe then bridge.probe() else Networking_SystemMessage("QoL: прямой доступ к серверу") end end)
     rawset(_G,"MQ4_AVAILABLE",function(k)
@@ -1663,10 +1661,13 @@ local function launch()
     end)
     rawset(_G,"MQ4_APPLY_NOW",function(k,on)
      if not knownFeatures[k] then return false,"Устаревший модуль: "..tostring(k) end
-     if not ThePlayer or not ThePlayer:IsValid() or not ThePlayer.HUD then error("Войди в мир и установи QoL") end
+     if ThePlayer~=p or not p:IsValid() or not p.HUD then error("Войди в мир и установи QoL") end
+     pending[k]=nil
      local ok,e=pcall(apply,k,on)
      if not ok then if on then pcall(apply,k,false) end;error(e) end
+     return true
     end)
+    rawset(_G,"MQ196_PENDING",function(k) return pending[k]==true end)
     rawset(_G,"MQ4_ACTIVITY",function(k)
      local p=ThePlayer;if not p then return nil end
      local a=p._mq178r and p._mq178r[k];local f=p._mq7;local c=p._mq6;local q=p._mq4
@@ -1724,15 +1725,16 @@ local function launch()
     if restorelight then apply("light",true) end
    if restorefuel then apply("fuel",true) end
    if restoregather then apply("gather",true) end
-   local pending={};local avail=rawget(_G,"MQ4_AVAILABLE")
+   local avail=rawget(_G,"MQ4_AVAILABLE")
    for _,k in ipairs(rebuild) do
     local unavailable=not avail(k);if unavailable then pending[k]=true end
     if knownFeatures[k] then local yes,why=pcall(apply,k,not unavailable,disabled[k]);if not yes then Networking_SystemMessage("QoL HUD "..k..": "..tostring(why)) end end
    end
    bridge.onready=function()
+    if ThePlayer~=p or not p:IsValid() then return end
     local live=rawget(_G,"MQ4_IS_ON")
     for _,k in ipairs({"boss","mobhp","beef","damage","buff","fire","ride","mountstats","food"}) do
-     if pending[k] or live(k) then pending[k]=nil;local yes,why=pcall(apply,k,true);if not yes then Networking_SystemMessage("QoL "..k..": "..tostring(why)) end end
+     if pending[k] or live(k) then pending[k]=nil;local yes,why=pcall(rawget(_G,"MQ4_APPLY_NOW"),k,true);if not yes then local log=rawget(_G,"MQ193_LOG");if log then log("Связь",k..": "..tostring(why)) end end end
     end
     local screen=rawget(_G,"MW_CSS_INSTANCE");if screen and screen.inst and screen.inst:IsValid() then pcall(screen.Refresh,screen) end
    end
@@ -1787,11 +1789,14 @@ local function loadLayout()
     if not still() then return end
     if written==false then abort("Не удалось записать основной модуль");return end
     local cache={};for i,m in ipairs(modules) do cache[m[1]]=staged[i] end;rawset(_G,"MQ4_MODULE_CACHE",cache)
-    rawset(_G,"MQ4_BOOT_TOKEN",nil);local ok,e=pcall(function()
+    local ok,e=pcall(function()
      bootplayer._mq190hadMob=(bootplayer.HUD.controls and bootplayer.HUD.controls.hpb~=nil) or bootplayer._mq4mobhp~=nil
      bootplayer._mq190hadMount=bootplayer._mb~=nil or bootplayer._md~=nil or bootplayer._mk~=nil or bootplayer._mq4mountstats~=nil
-     silenceLegacy(bootplayer);migrateLegacyMacros(bootplayer,launch)
-    end);if not ok then Networking_SystemMessage("QoL запуск: "..tostring(e)) end
+     silenceLegacy(bootplayer);migrateLegacyMacros(bootplayer,function()
+      if not still() then return end
+      rawset(_G,"MQ4_BOOT_TOKEN",nil);launch()
+     end,still)
+    end);if not ok then abort("Ошибка запуска: "..tostring(e)) end
    end)
  end
  TheSim:GetPersistentString("mw_bp_pos",function(ok,data)
