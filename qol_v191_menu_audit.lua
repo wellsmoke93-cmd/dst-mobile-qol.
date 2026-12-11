@@ -320,7 +320,17 @@ local catalogHook=[==[
  if name=="json" then
   local cache=rawget(_G,"MQ4_MODULE_CACHE")
   if cache and cache.mq191_catalog then cb(cache.mq191_catalog,"R31");return end
-  TheSim:GetPersistentString("mq191_catalog",function(ok,data) cb(ok and data or nil,ok and "R31" or "Установи QoL повторно") end)
+  TheSim:GetPersistentString("mq191_catalog_index",function(ok,data)
+   local n,len;if ok and type(data)=="string" then n,len=data:match("^(%d+)|(%d+)$");n,len=tonumber(n),tonumber(len) end
+   if not n or n<1 or n>100 or not len then cb(nil,"Установи QoL повторно");return end
+   local parts={};local function read(i)
+    if i>n then local result=table.concat(parts);if #result==len then cb(result,"R31") else cb(nil,"Список команд повреждён") end;return end
+    TheSim:GetPersistentString("mq191_catalog_"..i,function(yes,part)
+     if not yes or type(part)~="string" then cb(nil,"Список команд не полностью сохранён");return end
+     parts[i]=part;read(i+1)
+    end)
+   end;read(1)
+  end)
   return
  end
 ]==]
@@ -496,12 +506,13 @@ local function fit(t,str,width,height,size,minsize)
 end
 local function fitroot(self)
  local r=self.root;if not r or not r.inst or not r.inst:IsValid() then return end
- local sw,sh=TheSim:GetScreenSize();if sw==self.fitw and sh==self.fith then return end
- self.fitw,self.fith=sw,sh;r:SetScale(1,1,1)
- if r.GetWorldScale then local sc=r:GetWorldScale();if sc and sc.x and sc.y and sc.x>0 and sc.y>0 and sw>0 and sh>0 then
+ local sw,sh=TheSim:GetScreenSize();if type(sw)~="number" or type(sh)~="number" or sw<=0 or sh<=0 then return end
+ if sw==self.fitw and sh==self.fith then return end
+ r:SetScale(1,1,1)
+ if r.GetWorldScale then local sc=r:GetWorldScale();if sc and sc.x and sc.y and sc.x>0 and sc.y>0 then
   local m=math.min(1,sw*.97/(1236*sc.x),sh*.96/(696*sc.y))
-  if m>0 then r:SetScale(m,m,m) end
- end end
+  if m>0 then r:SetScale(m,m,m);self.fitw,self.fith=sw,sh end
+ end else self.fitw,self.fith=sw,sh end
 end
 local function rect(parent,x,y,w,h,col)
  local im=mkBox(parent,x,y,w,h,col[1],col[2],col[3],col[4] or 1);im:SetClickable(false);return im
@@ -715,8 +726,8 @@ function CS:BuildQoL()
   local bind=rawget(_G,"MQ4_ICON_BIND");if bind then pcall(bind,b,tabart[i],-66,0,33) end
  end
  rect(r,100,-239,996,1,{.50,.32,.47,1})
- btn(r,-515,-300,150,52,"Настройка",function() self:OpenMover() end,{.33,.24,.39,1})
- btn(r,-333,-300,170,52,"Макрос",function() self:RunRunner() end,{.30,.43,.35,1})
+ btn(r,-515,-300,150,52,"Интерфейс",function() self:OpenMover() end,{.33,.24,.39,1})
+ btn(r,-333,-300,170,52,"Макросы",function() self:RunRunner() end,{.30,.43,.35,1})
  btn(r,-130,-300,92,52,"‹",function() self.top=math.max(1,self.top-4);self:Refresh() end)
  self.pgt=txt(r,0,-300,30,"1 / 1")
  btn(r,130,-300,92,52,"›",function() self.top=self.top+4;self:Refresh() end)
@@ -879,11 +890,11 @@ if scan then code=code..'local function scan() '..scan..' end;local last,lastsen
 remote(code)
 end
 local function watchdog(w)
-p:DoTaskInTime(6,function() if Q[k]==w and not w.got then note(k..': no server data (host/admin required)') end end)
+p:DoTaskInTime(6,function() if Q[k]==w and not w.got then note(k..': нет серверных данных (требуется хост)') end end)
 end
 local function name(n) return STRINGS.NAMES[n:upper()] or n end
 if on and not TheWorld.ismastersim and ({boss=true,mobhp=true,beef=true,damage=true,buff=true,fire=true,ride=true,mountstats=true})[k] then
- error("Silent Mode: точные серверные данные недоступны на этом клиенте; общий чат не используется.")
+ error("Точные данные доступны только на стороне хоста. Общий чат не используется.")
 end
 if k=='boss' then
 cancel(Q,'anim');cancel(p,'_epanim');cancel(p,'_bossTask');if p._bHUD and p._bHUD~=Q.boss then kill(p._bHUD) end
@@ -920,7 +931,7 @@ for _,side in ipairs({-1,1}) do
  rect(side*(width/2+8),0,5,28,.67,.49,.28,1)
  rect(side*(width/2+20),0,9,2,.56,.39,.23,.95)
 end
-local title=text(w,30,'',HEADERFONT or CHATFONT);title:SetPosition(-15,32,0);title:SetColour(1,.93,.80,1);if title.SetRegionSize then title:SetRegionSize(395,38);title:SetHAlign(ANCHOR_MIDDLE) end
+local title=text(w,30,'',CHATFONT or UIFONT or HEADERFONT);title:SetPosition(-15,32,0);title:SetColour(1,.93,.80,1);if title.SetRegionSize then title:SetRegionSize(395,38);title:SetHAlign(ANCHOR_MIDDLE) end
 local hp=text(w,24,'',NUMBERFONT or CHATFONT);hp:SetPosition(0,0,0);hp:SetColour(1,.96,.85,1)
 local hpShadow=text(w,24,'',NUMBERFONT or CHATFONT);hpShadow:SetPosition(1,-1,0);hpShadow:SetColour(.08,.04,.035,1);hp:MoveToFront()
 local pct=text(w,20,'',NUMBERFONT or CHATFONT);pct:SetPosition(width/2-3,32,0);pct:SetColour(.85,.76,.62,1)
@@ -1205,7 +1216,7 @@ local t={}
 for id,a,b,c in m:gmatch('(%d+),([%-%d%.]+),([%-%d%.]+),([%-%d%.]+);') do t[tonumber(id)]={tonumber(a),tonumber(b),tonumber(c)} end
 Q.foodvalues=t
 end
-if not TheWorld.ismastersim then note('Food: только локальные оценки рецептов') end
+if not TheWorld.ismastersim then note('Еда: только локальные оценки рецептов') end
 server('_mq5food',3,'M5X:food:',[=[
 local inv=p.components.inventory;if not inv then return '' end
 local out,seen={},{}
@@ -1378,7 +1389,7 @@ end
 table.sort(out);return #out>0 and table.concat(out) or 'none'
 ]=] end
 server(task,1,'M5X:'..k..':',scan)
-p:DoTaskInTime(6,function() if Q[k]==w and not received then note(k..': no server data (host/admin required)') end end)
+p:DoTaskInTime(6,function() if Q[k]==w and not received then note(k..': нет серверных данных (требуется хост)') end end)
 else error('Unknown feature '..tostring(k)) end
 note(k..' enabled')
 end
@@ -1678,6 +1689,16 @@ end
 local function save(i)
  if not still() then return end
  if i>#modules then loadLayout();return end
+ if modules[i][1]=="mq191_catalog" then
+  local body=staged[i];local chunk=24000;local n=math.ceil(#body/chunk)
+  local function write(k)
+   if not still() then return end
+   if k>n then
+    TheSim:SetPersistentString("mq191_catalog_index",n.."|"..#body,false,function(ok) if ok==false then abort("Ошибка записи списка");return end;save(i+1) end);return
+   end
+   TheSim:SetPersistentString("mq191_catalog_"..k,body:sub((k-1)*chunk+1,k*chunk),false,function(ok) if ok==false then abort("Ошибка записи списка");return end;write(k+1) end)
+  end;write(1);return
+ end
  TheSim:SetPersistentString(modules[i][1],staged[i],false,function(ok) if ok==false then abort("Ошибка записи модуля "..modules[i][1]);return end;save(i+1) end)
 end
 local function fetch(i,attempt)
