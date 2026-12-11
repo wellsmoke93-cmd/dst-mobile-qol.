@@ -44,9 +44,40 @@ jobs:
                   print("PASS", key, flush=True)
               else:
                   compile(key, data)
-          for i, match in enumerate(re.finditer(r"server\('([^']+)'.*?\[=\[(.*?)\]=\]\)", pack, re.S)):
-              # Only literal scan blocks, with a matching call before the long string.
-              if re.search(r"\)\s*;|\n", match.group(0).split("[=[",1)[0]):
-                  continue
-              compile("scan_" + str(i), "return function(p,_mq_local,_mq_emit)\n" + match.group(2) + "\nend")
+          scans = list(re.finditer(r"server\([^\n,]+,[^\n,]+,[^\n,]+,\s*\[=\[(.*?)\]=\]\)", pack, re.S))
+          scans += list(re.finditer(r"\bscan=\[=\[(.*?)\]=\]", pack, re.S))
+          for i, match in enumerate(scans):
+              compile("scan_" + str(i), "return function(p,_mq_local,_mq_emit)\n" + match.group(1) + "\nend")
+          assert len(scans) >= 5
+          test = r'''
+          local orig=loadstring
+          local apply=assert(loadfile(arg[1]))()
+          local function read(path) local f=assert(io.open(path,"rb"));local s=f:read("*a");f:close();return s end
+          local menu=read(arg[2]);local mover=read(arg[3])
+          ThePlayer={HUD={}}
+          TheFrontEnd={GetActiveScreen=function() return ThePlayer.HUD end}
+          GetTime=function() return 1 end
+          local messages={}
+          Networking_SystemMessage=function(s) messages[#messages+1]=tostring(s) end
+          TheSim={GetPersistentString=function(_,key,cb) assert(key=="mq187_menu",key);cb(true,menu) end}
+          local executed=0;local checks=0
+          loadstring=function(code,...)
+            local f,e=orig(code,...);assert(f,e);checks=checks+1
+            return function() executed=executed+1 end
+          end
+          apply("menu")
+          assert(executed==1,table.concat(messages,"\n"))
+          assert(checks>=2)
+          assert(#MQ4_ROWS==24)
+          local used={}
+          for _,row in ipairs(MQ4_ROWS) do
+            assert(not used[row.number]);used[row.number]=true
+            for _,part in ipairs(row.parts) do assert(orig(part.text)) end
+          end
+          assert(orig(assert(MQ4_PATCH_MOVER(mover),"mover patch failed")))
+          loadstring=orig
+          print("PASS generated menu, editor and 48 native macro parts")
+          '''
+          (root/"test_menu.lua").write_text(test)
+          subprocess.run(["lua5.1",str(root/"test_menu.lua"),str(root/"pack.lua"),str(root/"mq187_menu.lua"),str(root/"mq187_mover.lua")],check=True)
           PY
