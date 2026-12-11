@@ -80,4 +80,70 @@ jobs:
           '''
           (root/"test_menu.lua").write_text(test)
           subprocess.run(["lua5.1",str(root/"test_menu.lua"),str(root/"pack.lua"),str(root/"mq187_menu.lua"),str(root/"mq187_mover.lua")],check=True)
+          bridge_test = r'''
+          local clock=0
+          GetTime=function() return clock end
+          local function actor(id,uid)
+            local p={GUID=id,userid=uid,Transform={GetWorldPosition=function() return 0,0,0 end}}
+            function p:IsValid() return true end
+            function p:DoPeriodicTask(_,fn)
+              local t={fn=fn,cancelled=false}
+              function t:Cancel() self.cancelled=true end
+              return t
+            end
+            function p:RemoveEventCallback() end
+            return p
+          end
+          local client=actor(101,"KU_test_owner")
+          local server=actor(201,"KU_test_owner")
+          local other=actor(202,"KU_test_other")
+          ThePlayer=client;TheWorld={ismastersim=false}
+          TheFrontEnd={GetActiveScreen=function() return nil end}
+          CLIENT_RPC={RecievePopupMessage=42};MOD_POPUPS_BY_POPUP_CODE={}
+          Networking_SystemMessage=function(s) error("unexpected local chat: "..tostring(s)) end
+          local sent=0;local delivered={}
+          local env=setmetatable({AllPlayers={other,server}}, {__index=_G})
+          env.SendRPCToClient=function(code,uid,popup,ns,nonce,seq,index,count,part)
+            assert(code==42)
+            assert(uid==client.userid,"unexpected target "..tostring(uid))
+            assert(#part<=180)
+            sent=sent+1
+            MOD_POPUPS_BY_POPUP_CODE[ns][popup]:SendMessageToClient(client,nonce,seq,index,count,part)
+          end
+          TheNet={SendRemoteExecute=function(_,code)
+            local f=assert(loadstring(code));setfenv(f,env);f()
+          end}
+          local make=assert(loadfile(arg[1]))()
+          local bridge=make(client)
+          bridge.deliver=function(msg) delivered[#delivered+1]=msg end
+          bridge.probe()
+          assert(bridge.ready())
+          assert(server._mq192private and not other._mq192private)
+          assert(bridge.send("S.emit('M5X:mobhp:1,3,150,150;')"))
+          assert(delivered[#delivered]=="M5X:mobhp:1,3,150,150;")
+          local payload=string.rep("abc",180)
+          assert(bridge.send("S.emit("..string.format("%q",payload)..")"))
+          assert(delivered[#delivered]==payload)
+          local ns="dst_mobile_qol_r32_private"
+          local receiver=MOD_POPUPS_BY_POPUP_CODE[ns][1]
+          local before=#delivered
+          receiver:SendMessageToClient(client,"bad_nonce",999,1,1,"bad")
+          assert(#delivered==before)
+          clock=30
+          local lease=server._mq192private;local n=sent
+          lease.emit("expired")
+          assert(sent==n)
+          lease.task.fn()
+          assert(not server._mq192private and lease.task.cancelled)
+          bridge.task.fn()
+          assert(not bridge.ready())
+          bridge.probe()
+          assert(bridge.ready() and server._mq192private)
+          bridge.close()
+          assert(not server._mq192private and not MOD_POPUPS_BY_POPUP_CODE[ns])
+          assert(not other._mq192private)
+          print("PASS private RPC mock: owner target, fragmentation, wrong nonce, lease expiry, reconnect, cleanup")
+          '''
+          (root/"test_bridge.lua").write_text(bridge_test)
+          subprocess.run(["lua5.1",str(root/"test_bridge.lua"),str(root/"mq192_bridge.lua")],check=True)
           PY
