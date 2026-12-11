@@ -349,7 +349,7 @@ local function qolToggle(self,c,on)
  if not ok then self:Msg("Ошибка: "..err);Networking_SystemMessage("QoL "..tostring(err));self:Refresh();return end
  local saved=status(c)
  if on then
-  if saved=="none" or saved=="partial" then install(c) elseif saved=="off" then enablePis(c,c.pis) end
+  if saved=="partial" then enablePis(c,c.pis);install(c) elseif saved=="none" then install(c) elseif saved=="off" then enablePis(c,c.pis) end
  else
   if saved=="on" or saved=="partial" then disablePis(c,c.pis) end
  end
@@ -492,7 +492,7 @@ end
 local originalRun=CS.Run
 function CS:Run(c,t)
  if not own(c) then return originalRun(self,c,t) end
- if qolLive(c) then self:Msg("Уже включено.");return end
+ if qolLive(c) and status(c)=="on" then self:Msg("Уже включено.");return end
  qolToggle(self,c,true)
 end
 local function screenalive(self)
@@ -1205,7 +1205,7 @@ local function launch()
   for _,k in ipairs({"till","farm","crop"}) do clean(p._mq7,k,"_mq4farm"..k) end
   if p._mq7 then
    p._mq7.memoryenabled=false;p._mq7.tilling=false;p._mq7.farmmode=0
-   p._mq7.smartplan=nil;p._mq7.preview=nil;p._mq7.farmoptions=false
+   p._mq7.smartplan=nil;p._mq7.preview=nil;p._mq7.farmoptions=false;p._mq7.smartidle=nil;p._mq7.farmWait=nil
   end
  end
  if p and p._mqabi_retreat then
@@ -1216,7 +1216,7 @@ local function launch()
  end
  if p and p._mq178r then
   for k,v in pairs(p._mq178r) do
-   v.active=false;if v.unhook then v.unhook() end
+   v.active=false;if v.unhook then local yes,why=pcall(v.unhook);if not yes then Networking_SystemMessage("QoL cleanup: "..tostring(why)) end end
    if v.task then v.task:Cancel() end
    if v.root and v.root.inst and v.root.inst:IsValid() then v.root:Kill() end
    p["_mq4auto_"..k]=nil
@@ -1237,14 +1237,15 @@ local function launch()
    end)
    local apply=f()
     rawset(_G,"MQ4_APPLY_NOW",function(k,on)
-     if ThePlayer~=p or not p:IsValid() then error("Войди в мир и установи QoL") end
+     if not ThePlayer or not ThePlayer:IsValid() or not ThePlayer.HUD then error("Войди в мир и установи QoL") end
      return apply(k,on)
     end)
     rawset(_G,"MQ4_IS_ON",function(k)
-     if ThePlayer~=p or not p:IsValid() then return false end
+     local p=ThePlayer;if not p or not p:IsValid() then return false end
+     local function valid(w) return w and w.inst and w.inst:IsValid() end
      local q=p._mq4 or {};local farm=p._mq7 or {};local client=p._mq6 or {};local autos=p._mq178r or {}
-     if k=="kitchen" then local v=p._mqkitchen;return not not (v and v.contextTask and v.root and v.root.inst and v.root.inst:IsValid()) end
-     if k=="speed" or k=="heal" or k=="fishing" then return not not (autos[k] and autos[k].task) end
+     if k=="kitchen" then local v=p._mqkitchen;return not not (v and (v.contextTask or v.task or valid(v.root))) end
+     if k=="speed" or k=="heal" or k=="fishing" then local v=autos[k];return not not (v and (v.task or valid(v.root))) end
      if k=="farm" or k=="crop" or k=="till" or k=="smartpot" or k=="book" then return farm[k.."task"]~=nil end
      if k=="gather" or k=="day" or k=="localburn" then return client[k.."task"]~=nil end
      if k=="food" then return q.foodvalues~=nil end
@@ -1254,7 +1255,12 @@ local function launch()
      if k=="buff" or k=="ride" or k=="fire" then return q[k.."vis"]~=nil end
      return q[k.."task"]~=nil
     end)
-   if restorelight then apply("light",true) end
+   rawset(_G,"MQ189_DIAG",function()
+     local live=rawget(_G,"MQ4_IS_ON");if not live then return end
+     local groups={{"speed","heal","boss","damage","buff"},{"light","fuel","localburn","fire","day"},{"gather","fishing","till","farm","crop"},{"cook","smartpot","food","book","kitchen","beef","ride"}}
+     for _,group in ipairs(groups) do local parts={};for _,key in ipairs(group) do parts[#parts+1]=key..":"..(live(key) and "ON" or "OFF") end;Networking_SystemMessage(table.concat(parts," | ")) end
+    end)
+    if restorelight then apply("light",true) end
    if restorefuel then apply("fuel",true) end
    if restoregather then apply("gather",true) end
    for _,k in ipairs(rebuild) do local yes,why=pcall(apply,k,true,disabled[k]);if not yes then Networking_SystemMessage("QoL HUD "..k..": "..tostring(why)) end end
@@ -1270,10 +1276,10 @@ local token={}
 rawset(_G,"MQ4_BOOT_TOKEN",token)
 local base="https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./"
 local modules={
- {"mq187_client","cbf71444fc734aa0ccfd4d0b2848b0ea8d822279/client_qol_gather_fast_r27.lua"},
+ {"mq187_client","ece449a42bcd45fc6c971c9f3a5dc45545185d96/client_qol_lifecycle_r29.lua"},
  {"mq187_farm","2856cab8502523a35aa938ee11572887040cde42/farm_warly_context_r27.lua"},
- {"mq187_plant","c7a7e33b590f17720035ef42d68082b20b5e61e5/farm_plant_smart_r28.lua"},
- {"mq187_kitchen","6728654e8f980462c286f556bd378b6369b9e67c/smart_kitchen_guide_release_r27.lua"},
+ {"mq187_plant","22dbfc46c824589da663ad2523e9ee4a31dde9cd/farm_plant_smart_r29.lua"},
+ {"mq187_kitchen","de139fae5077eb1ae0d11817e3870e4c5e088bb8/smart_kitchen_lifecycle_r29.lua"},
  {"mq187_mover","2925d1c518a3b93956b7fc0da2a49c4e416cea5f/btnplacer_audited_r24.lua"},
   {"mq187_menu","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/c7607434e83bcad1b2d4f6aade5b5b35ff132fd9/commandscreen.lua"},
 }
