@@ -524,6 +524,32 @@ local function removeNow(c)
  return true
 end
 local originalRun=CS.Run
+function CS:RunRunner()
+ local owner=ThePlayer;local apply=rawget(_G,"MQ4_APPLY_NOW");local available=rawget(_G,"MQ4_AVAILABLE");local live=rawget(_G,"MQ4_IS_ON")
+ if not owner or not apply then self:Msg("Установи QoL повторно.");return end
+ local n,sk,err=0,0,0;local done={}
+ for _,line in ipairs(D.macro or {}) do
+  local k=line:match('assert%(loadstring%(s%)%)%(%)%("([%w_]+)",true%)')
+  if k and line:find('mq4_pack',1,true) then
+   if done[k] or (available and not available(k)) then sk=sk+1
+   else
+    done[k]=true;local ok,e=true,nil;if not live or not live(k) then ok,e=pcall(apply,k,true) end
+    if ok then n=n+1 else err=err+1;Networking_SystemMessage("QoL "..k..": "..tostring(e)) end
+   end
+  else
+   local legacy=rawget(_G,"MQ190_LEGACY_LINE")
+   local code=line:sub(2);local tag=code:match("^@([%w_,]+)|");if tag then code=code:sub(#tag+3) end
+   if (legacy and legacy(line)) or (tag and not (","..tag..","):find(","..owner.prefab..",",1,true)) or (line:sub(1,1)=="R" and not TheWorld.ismastersim) or line:find('c_announce',1,true) or line:find('TheNet:Announce',1,true) or line:find('TheNet:SystemMessage',1,true) then sk=sk+1
+   else
+    local ok,e=pcall(function()
+     if line:sub(1,1)=="R" then local x,_,z=owner.Transform:GetWorldPosition();TheNet:SendRemoteExecute(code,x,z) elseif line:sub(1,1)=="L" then ExecuteConsoleCommand(code) else error("Неизвестный формат макроса") end
+    end)
+    if ok then n=n+1 else err=err+1;Networking_SystemMessage("Макрос: "..tostring(e)) end
+   end
+  end
+ end
+ self:Msg("Макросы: "..n.." применено, "..sk.." пропущено, "..err.." ошибок.");self:Refresh()
+end
 function CS:Run(c,t)
  if not own(c) then return originalRun(self,c,t) end
  if qolLive(c) and status(c)=="on" then self:Msg("Уже включено.");return end
@@ -541,9 +567,14 @@ function CS:Msg(m)
  elseif m:find("Deleted ",1,true) then m="Удалено из макроса."
  elseif m:find("Loading button placer",1,true) then m="Загрузка настройки кнопок..."
  elseif m:find("Button placer",1,true) then m="Ошибка настройки кнопок: "..m
+ elseif m:find("Reloading command list",1,true) then m="Обновляю список..."
+ elseif m:find("Command list reloaded",1,true) then m="Список обновлён."
+ elseif m:find("Reload failed",1,true) then m="Не удалось обновить список: "..m
+ elseif m:find("Now using:",1,true) then m="Выбран другой вариант."
+ elseif m:find("Back to the first option",1,true) then m="Выбран исходный вариант."
  elseif m:find("Offline",1,true) or m:find("Network is tried",1,true) then m="Настройки сохранены."
  end
- self.msg:SetString(m)
+ fit(self.msg,m,995,36,25,18)
 end
 function CS:List()
  local map={};for _,c in ipairs(D.clips or {}) do map[c.num]=c end
@@ -667,8 +698,8 @@ function CS:BuildQoL()
  local _,pt=btn(r,260,301,204,52,pausestate() and "Продолжить" or "Пауза",function()
   if not ThePlayer then return end
   ThePlayer._mqpause=not ThePlayer._mqpause
-  self.pausetext:SetString(pausestate() and "Продолжить" or "Пауза")
-  self:Msg(pausestate() and "Автоматизация на паузе." or "Автоматизация возобновлена.")
+  fit(self.pausetext,pausestate() and "Продолжить" or "Пауза",196,44,27,19);self:Refresh()
+  self:Msg(pausestate() and "Автоматизация приостановлена; HUD остаётся." or "Автоматизация возобновлена.")
  end,{.47,.28,.40,1})
  self.pausetext=pt
  btn(r,527,301,146,52,"Закрыть",function() if TheFrontEnd:GetActiveScreen()==self then TheFrontEnd:PopScreen() end end,{.36,.22,.31,1})
@@ -689,7 +720,7 @@ function CS:BuildQoL()
  btn(r,-130,-300,92,52,"‹",function() self.top=math.max(1,self.top-4);self:Refresh() end)
  self.pgt=txt(r,0,-300,30,"1 / 1")
  btn(r,130,-300,92,52,"›",function() self.top=self.top+4;self:Refresh() end)
- btn(r,331,-300,148,52,"Проверка",function() local diag=rawget(_G,"MQ190_DIAG");if diag then diag();self:Msg("Состояния модулей выведены в локальный чат.") end end)
+ btn(r,331,-300,148,52,"Проверка",function() local diag=rawget(_G,"MQ191_DIAG");if diag then diag();self:Msg("Состояния модулей выведены в локальный чат.") end end)
  btn(r,518,-300,160,52,"Список",function() self:Reload() end)
  self.msg=txt(r,100,-262,25,"Выбери раздел и команду",{.95,.81,.91,1})
  if self.msg.SetRegionSize then self.msg:SetRegionSize(995,36);self.msg:SetHAlign(ANCHOR_MIDDLE) end
@@ -702,14 +733,19 @@ local ca=r:find("local CS = Class(Screen, function(self)",1,true)
 local cb=r:find("function CS:Reload()",1,true)
 local oa=r:find("local function open()",1,true)
 if ca and cb and oa and ca<cb and cb<oa then
- local original=r
  r=r:sub(1,ca-1)..constructor..r:sub(cb,oa-1)..ui..build..r:sub(oa)
  local oldcallback='rawset(_G, "MW_BP_OPENING", false)\n        if not body then'
  local aa,bb=r:find(oldcallback,1,true)
  if aa then r=r:sub(1,aa-1)..'rawset(_G, "MW_BP_OPENING", false)\n        if not self.inst or not self.inst:IsValid() or TheFrontEnd:GetActiveScreen()~=self then return end\n        if not body then'..r:sub(bb+1) end
  local checked,why=loadstring(r);if not checked then N("QoL: ошибка меню: "..tostring(why));return end
+else N("QoL: несовместимая версия меню");return end
+local openGuard='local function open()'
+local os1,os2=r:find(openGuard,1,true)
+if os1 then r=r:sub(1,os2)..'\n    local owner=ThePlayer;local function validOwner() return owner and ThePlayer==owner and owner:IsValid() and TheFrontEnd:GetActiveScreen()==owner.HUD end\n    if not validOwner() then return end'..r:sub(os2+1)
+ local oldPush='local ok3, e = pcall(function() TheFrontEnd:PushScreen(CS()) end)'
+ local pa,pb=r:find(oldPush,1,true);if pa then r=r:sub(1,pa-1)..'if not validOwner() then rawset(_G,"MW_CSS_OPENING",false);return end\n                '..oldPush..r:sub(pb+1) end
 end
-local o,e=pcall(function() assert(loadstring(r))() end);if not o then N(tostring(e)) end end)
+local o,e=pcall(function() assert(loadstring(r))() end);if not o then N("QoL: "..tostring(e)) end end)
 return
 end
 if k=="kitchen" then
@@ -1528,7 +1564,18 @@ local function launch()
     end)
     rawset(_G,"MQ4_APPLY_NOW",function(k,on)
      if not ThePlayer or not ThePlayer:IsValid() or not ThePlayer.HUD then error("Войди в мир и установи QoL") end
-     return apply(k,on)
+     local ok,e=pcall(apply,k,on)
+     if not ok then if on then pcall(apply,k,false) end;error(e) end
+    end)
+    rawset(_G,"MQ4_ACTIVITY",function(k)
+     local p=ThePlayer;if not p then return nil end
+     local a=p._mq178r and p._mq178r[k];local f=p._mq7;local c=p._mq6;local q=p._mq4
+     if a then if not a.active then return "Подключено • остановлено" end;return p._mqpause and "На паузе" or "Автоматизация активна" end
+     if k=="kitchen" then local v=p._mqkitchen;if v and v.active then return p._mqpause and "На паузе" or "Готовка активна" end;return "Готово к запуску" end
+     if k=="farm" then if f and (f.farmmode or 0)>0 then return p._mqpause and "На паузе" or f.smartidle and "Ожидает урожай" or "Автоматизация активна" end;return "Готово к запуску" end
+     if k=="till" then return f and f.tilling and (p._mqpause and "На паузе" or "Вспашка активна") or "Готово к запуску" end
+     if k=="gather" or k=="fuel" or k=="light" then return p._mqpause and "На паузе" or "Подключено" end
+     return nil
     end)
     rawset(_G,"MQ4_IS_ON",function(k)
      local p=ThePlayer;if not p or not p:IsValid() then return false end
@@ -1547,11 +1594,12 @@ local function launch()
      if k=="buff" or k=="ride" or k=="fire" then return q[k.."vis"]~=nil end
      return q[k.."task"]~=nil
     end)
-   rawset(_G,"MQ190_DIAG",function()
+   rawset(_G,"MQ191_DIAG",function()
      local live=rawget(_G,"MQ4_IS_ON");if not live then return end
      local groups={{"speed","heal","boss","mobhp","damage","buff"},{"light","fuel","localburn","fire","day"},{"gather","fishing","till","farm","crop"},{"cook","smartpot","food","book","kitchen","beef","ride","mountstats"}}
      for _,group in ipairs(groups) do local parts={};for _,key in ipairs(group) do parts[#parts+1]=key..":"..(live(key) and "ON" or "OFF") end;Networking_SystemMessage(table.concat(parts," | ")) end
     end)
+    rawset(_G,"MQ190_DIAG",rawget(_G,"MQ191_DIAG"))
     if restorelight then apply("light",true) end
    if restorefuel then apply("fuel",true) end
    if restoregather then apply("gather",true) end
