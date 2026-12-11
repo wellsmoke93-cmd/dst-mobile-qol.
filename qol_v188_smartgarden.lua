@@ -1220,7 +1220,7 @@ local base="https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./"
 local modules={
  {"mq187_client","cbf71444fc734aa0ccfd4d0b2848b0ea8d822279/client_qol_gather_fast_r27.lua"},
  {"mq187_farm","2856cab8502523a35aa938ee11572887040cde42/farm_warly_context_r27.lua"},
- {"mq187_plant","693e5f522d857225da737b533223864e3f73b18e/farm_plant_smart_r28.lua"},
+ {"mq187_plant","c7a7e33b590f17720035ef42d68082b20b5e61e5/farm_plant_smart_r28.lua"},
  {"mq187_kitchen","6728654e8f980462c286f556bd378b6369b9e67c/smart_kitchen_guide_release_r27.lua"},
  {"mq187_mover","2925d1c518a3b93956b7fc0da2a49c4e416cea5f/btnplacer_audited_r24.lua"},
   {"mq187_menu","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/c7607434e83bcad1b2d4f6aade5b5b35ff132fd9/commandscreen.lua"},
