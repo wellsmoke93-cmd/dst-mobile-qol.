@@ -315,7 +315,7 @@ return body
 end
 rawset(_G,"MQ4_PATCH_MOVER",patchMover)
 rawset(_G,"MW_L",function(u) if u and u:find("btnplacer.lua",1,true) then return TheSim:GetPersistentString("mq187_mover",function(ok,body) if ok and body then local ran,err=pcall(function() assert(loadstring(body))() end);if not ran then Networking_SystemMessage(tostring(err)) end else Networking_SystemMessage("QoL: редактор не установлен") end end) end;if not u then return TheSim:GetPersistentString("mq4_pack",function(ok,t) if ok and t then assert(loadstring(t))()("menu") end end) end;TheSim:QueryServer(u,function(a,b) if a and b then if u:find("btnplacer.lua",1,true) then local v=patchMover(a);if v then a=v else Networking_SystemMessage("QoL: Button Placer format changed") end end;local f,e=loadstring(a);if f then local ok,err=pcall(f);if not ok then Networking_SystemMessage(tostring(err)) end else Networking_SystemMessage(tostring(e)) end else Networking_SystemMessage("Download failed") end end,"GET") end)
-rawset(_G,"MW_TB","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/main/");local N=Networking_SystemMessage;local R={};local function c(k,v)return string.format([=[TheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()(%q,%s) end);if not a then Networking_SystemMessage(tostring(e)) end end)]=],k,tostring(v)) end;for _,row in ipairs({{23,"speed","Оружие и скорость"},{25,"heal","Автолечение"},{1,"boss","Здоровье босса"},{29,"mobhp","Здоровье существ"},{6,"damage","Числа урона"},{7,"buff","Таймеры эффектов"},{3,"light","Автосвет"},{8,"fuel","Заправка фонаря"},{11,"localburn","Таймер света"},{9,"fire","Время горения"},{12,"day","Смена времени суток"},{16,"gather","Автосбор"},{24,"fishing","Авторыбалка"},{17,"till","Вспашка грядок"},{18,"farm","Автоогород"},{19,"crop","Огород: календарь и рост"},{2,"cook","Казан: результат"},{20,"smartpot","Подбор рецептов"},{5,"food","Свойства еды"},{22,"book","Рецепты Варли"},{28,"kitchen","Умная кухня"},{4,"beef","Показатели бифало"},{10,"ride","Таймер езды"}}) do local i,k,label=row[1],row[2],row[3];R[#R+1]={number="M4-"..i,label=label,parts={{mode="local",text=c(k,true).." --M"},{mode="local",label="Remove now",text=c(k,false)}}} end;rawset(_G,"MQ4_ROWS",R);TheSim:GetPersistentString("mq187_menu",function(b,a) if rawget(_G,"MQ4_MENU_PENDING")~=menustamp then return end;rawset(_G,"MQ4_MENU_PENDING",nil);if ThePlayer~=menuplayer or TheFrontEnd:GetActiveScreen()~=menuplayer.HUD or rawget(_G,"MW_BP_SCREEN") then return end;if not a or not b then N("Не удалось загрузить меню");return end;local current=rawget(_G,"MW_CSS_INSTANCE");if current and current.inst and current.inst:IsValid() then return end;local r,n=a:gsub("local function build%(list%)","local function build(list) local rows=rawget(_G,'MQ4_ROWS'); for i=#list,1,-1 do local n=tostring(list[i].number);if n=='17' or n=='9' or n=='9B' then table.remove(list,i) end end;for i=#rows,1,-1 do table.insert(list,1,rows[i]) end",1);if n~=1 then N("Manager changed");return end;
+rawset(_G,"MW_TB","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/main/");local N=Networking_SystemMessage;local R={};local function c(k,v)return string.format([=[TheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()(%q,%s) end);if not a then Networking_SystemMessage(tostring(e)) end end)]=],k,tostring(v)) end;for _,row in ipairs({{23,"speed","Оружие и скорость"},{25,"heal","Автолечение"},{1,"boss","Здоровье босса"},{29,"mobhp","Здоровье существ"},{6,"damage","Числа урона"},{7,"buff","Таймеры эффектов"},{3,"light","Автосвет"},{8,"fuel","Заправка фонаря"},{11,"localburn","Таймер света"},{9,"fire","Время горения"},{12,"day","Смена времени суток"},{16,"gather","Автосбор"},{24,"fishing","Авторыбалка"},{17,"till","Вспашка грядок"},{18,"farm","Автоогород"},{19,"crop","Огород: календарь и рост"},{2,"cook","Казан: результат"},{20,"smartpot","Подбор рецептов"},{5,"food","Свойства еды"},{22,"book","Рецепты Варли"},{28,"kitchen","Умная кухня"},{4,"beef","Показатели бифало"},{10,"ride","Таймер езды"}}) do local i,k,label=row[1],row[2],row[3];R[#R+1]={number="M4-"..i,label=label,parts={{mode="local",text=c(k,true).." --M"},{mode="local",label="Remove now",text=c(k,false)}}} end;rawset(_G,"MQ4_ROWS",R);TheSim:GetPersistentString("mq187_menu",function(b,a) if rawget(_G,"MQ4_MENU_PENDING")~=menustamp then return end;rawset(_G,"MQ4_MENU_PENDING",nil);if ThePlayer~=menuplayer or TheFrontEnd:GetActiveScreen()~=menuplayer.HUD or rawget(_G,"MW_BP_SCREEN") then return end;if not a or not b then N("Не удалось загрузить меню");return end;local current=rawget(_G,"MW_CSS_INSTANCE");if current and current.inst and current.inst:IsValid() then return end;local r,n=a:gsub("local function build%(list%)","local function build(list) local rows=rawget(_G,'MQ4_ROWS'); for i=#list,1,-1 do local n=tostring(list[i].number);if n=='17' or n=='9' or n=='9B' then table.remove(list,i) elseif n=='36' or n=='37' or n=='M1' or n=='M8' then for _,part in ipairs(list[i].parts or {}) do if type(part.text)=='string' then local sanitize=rawget(_G,'MQ190_SILENT_EXTERNAL');if sanitize then part.text=sanitize(part.text) end end end end end;for i=#rows,1,-1 do table.insert(list,1,rows[i]) end",1);if n~=1 then N("Manager changed");return end;
 local mover=[==[
 local patch=rawget(_G,"MQ4_PATCH_MOVER")
 if patch then local v=patch(body);if v then body=v else self:Msg("QoL: Button Placer format changed; opening original") end end
@@ -804,7 +804,7 @@ cancel(Q,'anim');cancel(p,'_epanim');cancel(p,'_bossTask');if p._bHUD and p._bHU
 kill(Q.boss);kill(Q.bossroot);Q.boss=nil;Q.bossroot=nil;p._bHUD=nil;Q.bosstarget=nil
 if not on then return end
 local Widget=require('widgets/widget');local Image=require('widgets/image')
-local root=p.HUD:AddChild(Widget('EpicBossAnchor'));root:SetHAnchor(ANCHOR_MIDDLE);root:SetVAnchor(ANCHOR_BOTTOM);root:SetPosition(0,0,0);root:SetClickable(false);Q.bossroot=root
+local root=p.HUD:AddChild(Widget('EpicBossAnchor'));root:SetHAnchor(ANCHOR_MIDDLE);root:SetVAnchor(ANCHOR_BOTTOM);root:SetScaleMode(SCALEMODE_PROPORTIONAL);root:SetPosition(0,0,0);root:SetClickable(false);Q.bossroot=root
 local w=root:AddChild(Widget('EpicBossBar'));w:SetPosition(0,190,0);w:SetClickable(false);Q.boss=w;register(w,'_bHUD')
 local width=500;local height=22
 local function rect(x,y,a,b,r,g,bl,alpha)
@@ -821,13 +821,20 @@ local trail=rect(0,0,width,height,.80,.48,.18,1)
 local fg=rect(0,0,width,height,.64,.13,.10,1)
 local shine=rect(0,7,width,3,1,.87,.68,.22)
 local flash=rect(0,0,width,height,1,.78,.56,0)
--- Thin scale marks are visual quartiles, not claims about boss phases.
-for i=1,3 do rect(-width/2+width*i/4,0,1,height,.10,.055,.04,.45) end
+-- Show actual health-trigger thresholds, never invented combat phases.
+local marks={}
+for i=1,8 do marks[i]=rect(0,0,2,height+2,.98,.79,.43,.85);marks[i]:Hide() end
+local function thresholds(e)
+ local h=e and e.components and e.components.healthtrigger;local values={}
+ for n in pairs(h and h.triggers or {}) do if type(n)=='number' and n>0 and n<1 then values[#values+1]=n end end
+ table.sort(values)
+ for i,m in ipairs(marks) do if values[i] then m:SetPosition(-width/2+width*values[i],0,0);m:Show() else m:Hide() end end
+end
 for _,side in ipairs({-1,1}) do
  rect(side*(width/2+8),0,5,28,.67,.49,.28,1)
  rect(side*(width/2+20),0,9,2,.56,.39,.23,.95)
 end
-local title=text(w,30,'',HEADERFONT or CHATFONT);title:SetPosition(0,32,0);title:SetColour(1,.93,.80,1)
+local title=text(w,30,'',HEADERFONT or CHATFONT);title:SetPosition(-15,32,0);title:SetColour(1,.93,.80,1);if title.SetRegionSize then title:SetRegionSize(395,38);title:SetHAlign(ANCHOR_MIDDLE) end
 local hp=text(w,24,'',NUMBERFONT or CHATFONT);hp:SetPosition(0,0,0);hp:SetColour(1,.96,.85,1)
 local hpShadow=text(w,24,'',NUMBERFONT or CHATFONT);hpShadow:SetPosition(1,-1,0);hpShadow:SetColour(.08,.04,.035,1);hp:MoveToFront()
 local pct=text(w,20,'',NUMBERFONT or CHATFONT);pct:SetPosition(width/2-3,32,0);pct:SetColour(.85,.76,.62,1)
@@ -871,7 +878,7 @@ tick('anim',.033,function()
    if target then
     color=palettes[target.prefab] or {.69,.16,.12};local display=name(target.prefab)
     if target.GetDisplayName then local ok,n=pcall(target.GetDisplayName,target);if ok and type(n)=='string' and n~='' then display=n end end
-    title:SetString(display);edge:SetTint(.38+color[1]*.32,.27+color[2]*.27,.18+color[3]*.27,1)
+    title:SetString(display);thresholds(target);edge:SetTint(.38+color[1]*.32,.27+color[2]*.27,.18+color[3]*.27,1)
    end
   end
  end
@@ -1294,6 +1301,12 @@ local function legacyLine(line)
  return false
 end
 rawset(_G,'MQ190_LEGACY_LINE',legacyLine)
+local function silentExternal(line)
+ line=line:gsub('TheNet%s*:%s*Announce%s*%(', 'print(')
+ line=line:gsub('c_announce%s*%(', 'print(')
+ return line
+end
+rawset(_G,'MQ190_SILENT_EXTERNAL',silentExternal)
 local stopLegacy=[==[
 local function stop(q)
  if not q then return end
@@ -1305,7 +1318,8 @@ end
 ]==]
 local function silenceLegacy(p)
  assert(loadstring(stopLegacy..'stop(ThePlayer)'))()
- if not TheWorld.ismastersim and TheNet.GetIsServerAdmin and TheNet:GetIsServerAdmin() and type(p.userid)=='string' and p.userid~='' then
+ local admin=false;if not TheWorld.ismastersim and TheNet.GetIsServerAdmin then local ok,v=pcall(TheNet.GetIsServerAdmin,TheNet);admin=ok and v end
+ if not TheWorld.ismastersim and admin and type(p.userid)=='string' and p.userid~='' then
   local x,y,z=p.Transform:GetWorldPosition()
   local body=stopLegacy..'for _,q in ipairs(AllPlayers or {}) do if q.userid=='..string.format('%q',p.userid)..' then stop(q);break end end'
   local ok,e=pcall(TheNet.SendRemoteExecute,TheNet,body,x,z)
@@ -1321,27 +1335,30 @@ local function migrateLegacyMacros(p,done)
  local keys={'mw_macro','mw_macro_off','mw_macro_sv'}
  local function step(i)
   if ThePlayer~=p or not p:IsValid() then return end
-  if i>#keys then done();return end
+  if i>#keys then local ok,e=pcall(done);if not ok then Networking_SystemMessage("QoL запуск: "..tostring(e)) end;return end
   TheSim:GetPersistentString(keys[i],function(ok,data)
    if ThePlayer~=p or not p:IsValid() then return end
    if not ok or type(data)~='string' then step(i+1);return end
    local lines={};local changed=false;local wasHP=false
    for line in data:gmatch('[^\n]+') do
     if legacyLine(line) then changed=true;if line:find('P._hd',1,true) or line:find('p._hr:Cancel()',1,true) or line:find('C.hpb',1,true) then wasHP=true end
-    else lines[#lines+1]=line end
+    else
+     local revised=line
+     if line:find('P._mwMermHook',1,true) and line:find('Merm silence active:',1,true) then revised=silentExternal(line) end
+     if revised~=line then changed=true end;lines[#lines+1]=revised
+    end
    end
    if wasHP and i<3 and not data:find('assert(loadstring(s))()("mobhp",true)',1,true) then
     lines[#lines+1]='LTheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()("mobhp",true) end);if not a then Networking_SystemMessage(tostring(e)) end end) --M'
    end
-   if changed then TheSim:SetPersistentString(keys[i],table.concat(lines,'\n'),false,function() step(i+1) end) else step(i+1) end
+   if changed then TheSim:SetPersistentString(keys[i],table.concat(lines,'\n'),false,function(written) if written==false then Networking_SystemMessage("QoL: не удалось очистить "..keys[i]);return end;step(i+1) end) else step(i+1) end
   end)
  end
  step(1)
 end
 local function launch()
  local p=ThePlayer
- local hadMob=(p.HUD.controls and p.HUD.controls.hpb~=nil) or p._mq4mobhp~=nil
- silenceLegacy(p)
+ local hadMob=p._mq190hadMob or (p.HUD.controls and p.HUD.controls.hpb~=nil) or p._mq4mobhp~=nil;p._mq190hadMob=nil
  local presentation_ok,presentation_error=pcall(installPresentation,p)
  if not presentation_ok then Networking_SystemMessage("QoL visual setup: "..tostring(presentation_error)) end
  p._mq4requests={}
@@ -1497,7 +1514,10 @@ local function loadLayout()
     if not still() then return end
     if written==false then abort("Не удалось записать основной модуль");return end
     local cache={};for i,m in ipairs(modules) do cache[m[1]]=staged[i] end;rawset(_G,"MQ4_MODULE_CACHE",cache)
-    rawset(_G,"MQ4_BOOT_TOKEN",nil);local ok,e=pcall(function() migrateLegacyMacros(bootplayer,launch) end);if not ok then Networking_SystemMessage("QoL запуск: "..tostring(e)) end
+    rawset(_G,"MQ4_BOOT_TOKEN",nil);local ok,e=pcall(function()
+     bootplayer._mq190hadMob=(bootplayer.HUD.controls and bootplayer.HUD.controls.hpb~=nil) or bootplayer._mq4mobhp~=nil
+     silenceLegacy(bootplayer);migrateLegacyMacros(bootplayer,launch)
+    end);if not ok then Networking_SystemMessage("QoL запуск: "..tostring(e)) end
    end)
  end
  TheSim:GetPersistentString("mw_bp_pos",function(ok,data)
