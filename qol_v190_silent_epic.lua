@@ -315,7 +315,7 @@ return body
 end
 rawset(_G,"MQ4_PATCH_MOVER",patchMover)
 rawset(_G,"MW_L",function(u) if u and u:find("btnplacer.lua",1,true) then return TheSim:GetPersistentString("mq187_mover",function(ok,body) if ok and body then local ran,err=pcall(function() assert(loadstring(body))() end);if not ran then Networking_SystemMessage(tostring(err)) end else Networking_SystemMessage("QoL: редактор не установлен") end end) end;if not u then return TheSim:GetPersistentString("mq4_pack",function(ok,t) if ok and t then assert(loadstring(t))()("menu") end end) end;TheSim:QueryServer(u,function(a,b) if a and b then if u:find("btnplacer.lua",1,true) then local v=patchMover(a);if v then a=v else Networking_SystemMessage("QoL: Button Placer format changed") end end;local f,e=loadstring(a);if f then local ok,err=pcall(f);if not ok then Networking_SystemMessage(tostring(err)) end else Networking_SystemMessage(tostring(e)) end else Networking_SystemMessage("Download failed") end end,"GET") end)
-rawset(_G,"MW_TB","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/main/");local N=Networking_SystemMessage;local R={};local function c(k,v)return string.format([=[TheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()(%q,%s) end);if not a then Networking_SystemMessage(tostring(e)) end end)]=],k,tostring(v)) end;for _,row in ipairs({{23,"speed","Оружие и скорость"},{25,"heal","Автолечение"},{1,"boss","Здоровье босса"},{29,"mobhp","Здоровье существ"},{6,"damage","Числа урона"},{7,"buff","Таймеры эффектов"},{3,"light","Автосвет"},{8,"fuel","Заправка фонаря"},{11,"localburn","Таймер света"},{9,"fire","Время горения"},{12,"day","Смена времени суток"},{16,"gather","Автосбор"},{24,"fishing","Авторыбалка"},{17,"till","Вспашка грядок"},{18,"farm","Автоогород"},{19,"crop","Огород: календарь и рост"},{2,"cook","Казан: результат"},{20,"smartpot","Подбор рецептов"},{5,"food","Свойства еды"},{22,"book","Рецепты Варли"},{28,"kitchen","Умная кухня"},{4,"beef","Показатели бифало"},{10,"ride","Таймер езды"}}) do local i,k,label=row[1],row[2],row[3];R[#R+1]={number="M4-"..i,label=label,parts={{mode="local",text=c(k,true).." --M"},{mode="local",label="Remove now",text=c(k,false)}}} end;rawset(_G,"MQ4_ROWS",R);TheSim:GetPersistentString("mq187_menu",function(b,a) if rawget(_G,"MQ4_MENU_PENDING")~=menustamp then return end;rawset(_G,"MQ4_MENU_PENDING",nil);if ThePlayer~=menuplayer or TheFrontEnd:GetActiveScreen()~=menuplayer.HUD or rawget(_G,"MW_BP_SCREEN") then return end;if not a or not b then N("Не удалось загрузить меню");return end;local current=rawget(_G,"MW_CSS_INSTANCE");if current and current.inst and current.inst:IsValid() then return end;local r,n=a:gsub("local function build%(list%)","local function build(list) local rows=rawget(_G,'MQ4_ROWS'); for i=#list,1,-1 do local n=tostring(list[i].number);if n=='17' or n=='9' or n=='9B' then table.remove(list,i) elseif n=='36' or n=='37' or n=='M1' or n=='M8' then for _,part in ipairs(list[i].parts or {}) do if type(part.text)=='string' then local sanitize=rawget(_G,'MQ190_SILENT_EXTERNAL');if sanitize then part.text=sanitize(part.text) end end end end end;for i=#rows,1,-1 do table.insert(list,1,rows[i]) end",1);if n~=1 then N("Manager changed");return end;
+rawset(_G,"MW_TB","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/main/");local N=Networking_SystemMessage;local R={};local function c(k,v)return string.format([=[TheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()(%q,%s) end);if not a then Networking_SystemMessage(tostring(e)) end end)]=],k,tostring(v)) end;for _,row in ipairs({{23,"speed","Оружие и скорость"},{25,"heal","Автолечение"},{1,"boss","Здоровье босса"},{29,"mobhp","Здоровье существ"},{6,"damage","Числа урона"},{7,"buff","Таймеры эффектов"},{3,"light","Автосвет"},{8,"fuel","Заправка фонаря"},{11,"localburn","Таймер света"},{9,"fire","Время горения"},{12,"day","Смена времени суток"},{16,"gather","Автосбор"},{24,"fishing","Авторыбалка"},{17,"till","Вспашка грядок"},{18,"farm","Автоогород"},{19,"crop","Огород: календарь и рост"},{2,"cook","Казан: результат"},{20,"smartpot","Подбор рецептов"},{5,"food","Свойства еды"},{22,"book","Рецепты Варли"},{28,"kitchen","Умная кухня"},{4,"beef","Показатели бифало"},{10,"ride","Таймер езды"},{30,"mountstats","Бифало верхом"}}) do local i,k,label=row[1],row[2],row[3];R[#R+1]={number="M4-"..i,label=label,parts={{mode="local",text=c(k,true).." --M"},{mode="local",label="Remove now",text=c(k,false)}}} end;rawset(_G,"MQ4_ROWS",R);TheSim:GetPersistentString("mq187_menu",function(b,a) if rawget(_G,"MQ4_MENU_PENDING")~=menustamp then return end;rawset(_G,"MQ4_MENU_PENDING",nil);if ThePlayer~=menuplayer or TheFrontEnd:GetActiveScreen()~=menuplayer.HUD or rawget(_G,"MW_BP_SCREEN") then return end;if not a or not b then N("Не удалось загрузить меню");return end;local current=rawget(_G,"MW_CSS_INSTANCE");if current and current.inst and current.inst:IsValid() then return end;local r,n=a:gsub("local function build%(list%)","local function build(list) local rows=rawget(_G,'MQ4_ROWS'); for i=#list,1,-1 do local n=tostring(list[i].number);if n=='17' or n=='9' or n=='9B' then table.remove(list,i) elseif n=='36' or n=='37' or n=='M1' or n=='M8' then for _,part in ipairs(list[i].parts or {}) do if type(part.text)=='string' then local sanitize=rawget(_G,'MQ190_SILENT_EXTERNAL');if sanitize then part.text=sanitize(part.text) end end end end end;for i=#rows,1,-1 do table.insert(list,1,rows[i]) end",1);if n~=1 then N("Manager changed");return end;
 local mover=[==[
 local patch=rawget(_G,"MQ4_PATCH_MOVER")
 if patch then local v=patch(body);if v then body=v else self:Msg("QoL: Button Placer format changed; opening original") end end
@@ -329,7 +329,7 @@ if ea then r=r:sub(1,ea-1)..'local function localMover(_,_,cb) TheSim:GetPersist
 local autoDo=[==[
 local originalAutoDo=CS.Do
 local function qolkey(c)
- local map={["M4-23"]="speed",["M4-25"]="heal",["M4-1"]="boss",["M4-6"]="damage",["M4-7"]="buff",["M4-3"]="light",["M4-8"]="fuel",["M4-11"]="localburn",["M4-9"]="fire",["M4-12"]="day",["M4-16"]="gather",["M4-24"]="fishing",["M4-17"]="till",["M4-18"]="farm",["M4-19"]="crop",["M4-2"]="cook",["M4-20"]="smartpot",["M4-5"]="food",["M4-22"]="book",["M4-28"]="kitchen",["M4-4"]="beef",["M4-10"]="ride",["M4-29"]="mobhp"}
+ local map={["M4-23"]="speed",["M4-25"]="heal",["M4-1"]="boss",["M4-6"]="damage",["M4-7"]="buff",["M4-3"]="light",["M4-8"]="fuel",["M4-11"]="localburn",["M4-9"]="fire",["M4-12"]="day",["M4-16"]="gather",["M4-24"]="fishing",["M4-17"]="till",["M4-18"]="farm",["M4-19"]="crop",["M4-2"]="cook",["M4-20"]="smartpot",["M4-5"]="food",["M4-22"]="book",["M4-28"]="kitchen",["M4-4"]="beef",["M4-10"]="ride",["M4-29"]="mobhp",["M4-30"]="mountstats"}
  return map[c.num]
 end
 local function qolLive(c)
@@ -407,7 +407,7 @@ local qoLIcons={
  ["M4-22"]={"portablecookpot_item","WARLY"},
  ["M4-28"]={"meatballs","ЕДА"},
  ["M4-4"]={"beef_bell","BEEF"},
- ["M4-10"]={"saddle_basic","RIDE"},
+ ["M4-10"]={"saddle_basic","RIDE"},["M4-30"]={"beef_bell","HP"},
  ["M4-29"]={"healingsalve","HP"}
 }
 local qi=qoLIcons[c.num]
@@ -441,14 +441,14 @@ local groups={
  {"Ресурсы",{"M4-16","M4-24"}},
  {"Огород",{"M4-17","M4-18","M4-19"}},
  {"Кухня",{"M4-28","M4-2","M4-20","M4-5","M4-22"}},
- {"Бифало",{"M4-4","M4-10"}},
+ {"Бифало",{"M4-4","M4-10","M4-30"}},
  {"Другие",{}}
 }
 local desc={
  ["M4-23"]="Оружие в бою, трость при беге",["M4-25"]="Еда при низком здоровье",["M4-1"]="Точное HP • хост",["M4-6"]="Урон при попадании • хост",["M4-7"]="Длительность эффектов • хост",
  ["M4-29"]="HP существ • без сообщений • хост",["M4-3"]="Свет в темноте",["M4-8"]="Автопополнение топлива",["M4-11"]="Остаток света",["M4-9"]="Точное время • хост",["M4-12"]="До следующей фазы",
  ["M4-16"]="Предметы и растения",["M4-24"]="Рыбалка в пруду",["M4-17"]="Ровные лунки 3×3, 10, 2×2",["M4-18"]="Посадка, уход, полив, сбор",["M4-19"]="Совместимые культуры",
- ["M4-2"]="Будущее блюдо",["M4-20"]="Подходящие ингредиенты",["M4-5"]="Здоровье, сытость, рассудок",["M4-22"]="Книга рецептов Варли",["M4-28"]="До 10 казанов • 100 порций",["M4-4"]="Приручение, сытость • хост",["M4-10"]="Время верхом • хост"
+ ["M4-2"]="Будущее блюдо",["M4-20"]="Подходящие ингредиенты",["M4-5"]="Здоровье, сытость, рассудок",["M4-22"]="Книга рецептов Варли",["M4-28"]="До 10 казанов • 100 порций",["M4-4"]="Приручение, сытость • хост",["M4-10"]="Время верхом • хост",["M4-30"]="HP, характер, седло • хост"
 }
 local ext={
  ["0"]="Управление макросами",["1"]="Сортировка экипировки",["2"]="Поворот камеры",["3"]="Быстрая смена предмета",["4"]="Предупреждения об атаках",["5"]="Просмотр свёртков",["6"]="Убрать снег с земли",["7"]="Быстрый перенос предметов",["8"]="Автобег",["9"]="Значок бифало",["10"]="Сезон и лунный цикл",["11"]="Повтор готовки (нужен 8)",["12"]="Очередь действий (нужен 8)",["13"]="Быстрый выбор заклинаний",["14"]="Перевод чата",["15"]="Вспашка (сторонняя)",["16"]="Тревога пожара",["17"]="Здоровье существ",["18"]="Телепорт Виноны",["19"]="Фиксация цели",["20"]="Управление миникартой",["21"]="Привязка бифало (нужен 8)",["22"]="Радиус яркоцвета",["23"]="Смена стороны",["24"]="Группировка предметов",["25"]="Защита своего бифало",["26"]="Расширенный чат",["27"]="Разметка посадки инжира",["28"]="Убрать эффекты безумия",["29"]="Убрать оттенок очков",["30"]="Часы Ванды",["31"]="Отступление Ванды",["32"]="Бесконечный граммофон",["33"]="Быстрый телепорт",["34"]="Не атаковать Абигейл",["35"]="Уведомления дронов WX",["36"]="Отметка корпуса WX",["37"]="Отключить речь мермов",["M1"]="Вернуть мермов домой",["M2"]="Защита WINbot",["M4"]="Открытие консоли",["M5"]="Скрыть интерфейс",["M6"]="Отдалить камеру",["M7"]="Температура персонажа",["M8"]="Сохранить мир",["M9"]="Макросы в браузере",["M10"]="Очистить историю консоли",["T1"]="Тест: бессмертие и крафт",["T2"]="Тест бифало",["T3"]="Удаление глазоцвета",["T4"]="Смена персонажа",["T5"]="Отладка браузера"
@@ -466,7 +466,7 @@ local extras={
  ["Optional Spawn 67 Moon Rock Idols"]="Создать лунные идолы",
  ["Remove nearby idols"]="Убрать ближайшие идолы"
 }
-local icons={["M4-23"]="cane",["M4-25"]="perogies",["M4-1"]="deerclops_eyeball",["M4-29"]="healingsalve",["M4-6"]="spear",["M4-7"]="jellybeans",["17"]="healingsalve",["M4-3"]="lantern",["M4-8"]="lightbulb",["M4-11"]="minerhat",["M4-9"]="torch",["M4-12"]="pocketwatch_recall",["M4-16"]="backpack",["M4-24"]="fishingrod",["M4-17"]="farm_hoe",["M4-18"]="seeds",["M4-19"]="gardeneerhat",["M4-2"]="cookpot",["M4-20"]="cookbook",["M4-5"]="meatballs",["M4-22"]="portablecookpot_item",["M4-28"]="meatballs",["M4-4"]="beef_bell",["M4-10"]="saddle_basic"}
+local icons={["M4-23"]="cane",["M4-25"]="perogies",["M4-1"]="deerclops_eyeball",["M4-29"]="healingsalve",["M4-6"]="spear",["M4-7"]="jellybeans",["17"]="healingsalve",["M4-3"]="lantern",["M4-8"]="lightbulb",["M4-11"]="minerhat",["M4-9"]="torch",["M4-12"]="pocketwatch_recall",["M4-16"]="backpack",["M4-24"]="fishingrod",["M4-17"]="farm_hoe",["M4-18"]="seeds",["M4-19"]="gardeneerhat",["M4-2"]="cookpot",["M4-20"]="cookbook",["M4-5"]="meatballs",["M4-22"]="portablecookpot_item",["M4-28"]="meatballs",["M4-4"]="beef_bell",["M4-10"]="saddle_basic",["M4-30"]="beef_bell"}
 local function txt(parent,x,y,n,str,col)
  local t=parent:AddChild(Text(CHATFONT or UIFONT,n,str));t:SetPosition(x,y,0);t:SetClickable(false);t:SetColour(unpack(col or {.99,.93,.97,1}));return t
 end
@@ -796,7 +796,7 @@ local function watchdog(w)
 p:DoTaskInTime(6,function() if Q[k]==w and not w.got then note(k..': no server data (host/admin required)') end end)
 end
 local function name(n) return STRINGS.NAMES[n:upper()] or n end
-if on and not TheWorld.ismastersim and ({boss=true,mobhp=true,beef=true,damage=true,buff=true,fire=true,ride=true})[k] then
+if on and not TheWorld.ismastersim and ({boss=true,mobhp=true,beef=true,damage=true,buff=true,fire=true,ride=true,mountstats=true})[k] then
  error("Silent Mode: точные серверные данные недоступны на этом клиенте; общий чат не используется.")
 end
 if k=='boss' then
@@ -958,6 +958,41 @@ tick('mobhptask',.05,function()
    else b:Hide() end
   end
  end
+end)
+elseif k=='mountstats' then
+cancel(Q,'mountstatstask');kill(Q.mountstats);kill(Q.mountstatsroot);Q.mountstats=nil;Q.mountstatsroot=nil;p._mq4mountstats=nil
+if not on then return end
+local Widget=require('widgets/widget');local Image=require('widgets/image')
+local root=p.HUD:AddChild(Widget('SilentMountAnchor'));root:SetHAnchor(ANCHOR_RIGHT);root:SetVAnchor(ANCHOR_BOTTOM);root:SetScaleMode(SCALEMODE_PROPORTIONAL);root:SetPosition(0,0,0);root:SetClickable(false);Q.mountstatsroot=root
+local w=root:AddChild(Widget('SilentMountStats'));w:SetPosition(-210,215,0);w:SetClickable(false);Q.mountstats=w;register(w,'_mq4mountstats')
+local function rect(x,y,a,b,r,g,bl,alpha) local im=w:AddChild(Image('images/global.xml','square.tex'));im:SetPosition(x,y,0);im:SetSize(a,b);im:SetTint(r,g,bl,alpha or 1);im:SetClickable(false);return im end
+rect(0,0,298,110,.08,.05,.06,.88);rect(0,52,298,2,.56,.40,.25,1)
+icon(w,'beef_bell',-119,26,38,false)
+local title=text(w,24,'Бифало');title:SetPosition(20,33,0);title:SetColour(1,.93,.80,1)
+local health=text(w,22,'');health:SetPosition(20,7,0)
+rect(0,-12,272,10,.23,.12,.13,1)
+local fg=rect(0,-12,272,10,.35,.72,.36,1)
+local tame=text(w,20,'');tame:SetPosition(0,-29,0);tame:SetColour(.92,.85,.77,1)
+local saddle=text(w,19,'');saddle:SetPosition(0,-48,0);saddle:SetColour(.86,.78,.70,1)
+local tendency={RIDER='Ездовой',ORNERY='Боевой',PUDGY='Пухлый',DEFAULT='Обычный'}
+visible(w,false)
+tick('mountstatstask',.25,function()
+ local rider=p.components and p.components.rider;local m=rider and rider:GetMount()
+ if not m or not m:IsValid() or m.prefab~='beefalo' then visible(w,false);return end
+ local c=m.components;local h=c.health;local d=c.domesticatable
+ local frac=h and h.maxhealth>0 and math.max(0,math.min(1,h.currenthealth/h.maxhealth)) or 0
+ fg:SetSize(math.max(.1,272*frac),10);fg:SetPosition(-136+136*frac,-12,0)
+ if h then health:SetString(string.format('HP %.0f / %.0f',h.currenthealth,h.maxhealth)) else health:SetString('HP —') end
+ fg:SetTint(frac>.25 and .35 or .82,frac>.25 and .72 or .24,.25,1)
+ local tn=m.tendency
+ if (not tn or tn=='DEFAULT') and d then local best=0;for k,v in pairs(d.tendencies or {}) do if type(v)=='number' and v>best then best=v;tn=k end end end
+ tame:SetString((d and string.format('%.0f%%',100*d:GetDomestication()) or '—')..'  •  '..(tendency[tn or 'DEFAULT'] or tostring(tn or 'DEFAULT')))
+ local rd=c.rideable;local sd=rd and rd.saddle
+ local remain=m._bucktask and GetTaskRemaining and GetTaskRemaining(m._bucktask)
+ local timer=type(remain)=='number' and (math.ceil(math.max(0,remain))..'с') or '—'
+ local label=sd and (STRINGS.NAMES[sd.prefab:upper()] or sd.prefab) or 'Без седла'
+ saddle:SetString(label..'  •  '..timer)
+ visible(w,true)
 end)
 elseif k=='beef' then
 cancel(Q,'beefvis')
@@ -1339,9 +1374,9 @@ local function migrateLegacyMacros(p,done)
   TheSim:GetPersistentString(keys[i],function(ok,data)
    if ThePlayer~=p or not p:IsValid() then return end
    if not ok or type(data)~='string' then step(i+1);return end
-   local lines={};local changed=false;local wasHP=false
+   local lines={};local changed=false;local wasHP=false;local wasMount=false
    for line in data:gmatch('[^\n]+') do
-    if legacyLine(line) then changed=true;if line:find('P._hd',1,true) or line:find('p._hr:Cancel()',1,true) or line:find('C.hpb',1,true) then wasHP=true end
+    if legacyLine(line) then changed=true;if line:find('P._hd',1,true) or line:find('p._hr:Cancel()',1,true) or line:find('C.hpb',1,true) then wasHP=true else wasMount=true end
     else
      local revised=line
      if line:find('P._mwMermHook',1,true) and line:find('Merm silence active:',1,true) then revised=silentExternal(line) end
@@ -1350,6 +1385,9 @@ local function migrateLegacyMacros(p,done)
    end
    if wasHP and i<3 and not data:find('assert(loadstring(s))()("mobhp",true)',1,true) then
     lines[#lines+1]='LTheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()("mobhp",true) end);if not a then Networking_SystemMessage(tostring(e)) end end) --M'
+   end
+   if wasMount and i<3 and not data:find('assert(loadstring(s))()("mountstats",true)',1,true) then
+    lines[#lines+1]='LTheSim:GetPersistentString("mq4_pack",function(o,s) local a,e=pcall(function() assert(o and s,"Install QoL first");assert(loadstring(s))()("mountstats",true) end);if not a then Networking_SystemMessage(tostring(e)) end end) --M'
    end
    if changed then TheSim:SetPersistentString(keys[i],table.concat(lines,'\n'),false,function(written) if written==false then Networking_SystemMessage("QoL: не удалось очистить "..keys[i]);return end;step(i+1) end) else step(i+1) end
   end)
@@ -1366,6 +1404,7 @@ local function launch()
  rawset(_G,"MW_BP_OPENING",false)
  -- Rebuild enabled visual controls from the new modules. Active batches are deliberately not resumed.
  local rebuild={};local disabled={};if hadMob then rebuild[#rebuild+1]="mobhp" end
+ if p._mq190hadMount or p._mq4mountstats then rebuild[#rebuild+1]="mountstats" end;p._mq190hadMount=nil
  for k,v in pairs(p._mq178r or {}) do disabled[k]=not v.active end
  for k,slot in pairs({beef="_mq4beef2",cook="_mq4cook2",fire="_mq4fire",ride="_mq4ride",buff="_mq4buff",localburn="_mq4locallocalburn",day="_mq4localday",till="_mq4farmtill",farm="_mq4farmfarm",crop="_mq4farmcrop",smartpot="_mq4farmsmartpot",book="_mq4farmbook",speed="_mq4auto_speed",fishing="_mq4auto_fishing",heal="_mq4auto_heal",kitchen="_mq4kitchen",boss="_bHUD"}) do
   local w=p[slot];if w and w.inst and w.inst:IsValid() then rebuild[#rebuild+1]=k end
@@ -1450,20 +1489,21 @@ local function launch()
      if k=="damage" then return q.damageanim~=nil end
      if k=="boss" then return q.anim~=nil and q.boss~=nil end
      if k=="mobhp" then return q.mobhptask~=nil and q.mobhp~=nil end
+     if k=="mountstats" then return q.mountstatstask~=nil and q.mountstats~=nil end
      if k=="beef" then return q.beefvis~=nil end
      if k=="buff" or k=="ride" or k=="fire" then return q[k.."vis"]~=nil end
      return q[k.."task"]~=nil
     end)
    rawset(_G,"MQ190_DIAG",function()
      local live=rawget(_G,"MQ4_IS_ON");if not live then return end
-     local groups={{"speed","heal","boss","mobhp","damage","buff"},{"light","fuel","localburn","fire","day"},{"gather","fishing","till","farm","crop"},{"cook","smartpot","food","book","kitchen","beef","ride"}}
+     local groups={{"speed","heal","boss","mobhp","damage","buff"},{"light","fuel","localburn","fire","day"},{"gather","fishing","till","farm","crop"},{"cook","smartpot","food","book","kitchen","beef","ride","mountstats"}}
      for _,group in ipairs(groups) do local parts={};for _,key in ipairs(group) do parts[#parts+1]=key..":"..(live(key) and "ON" or "OFF") end;Networking_SystemMessage(table.concat(parts," | ")) end
     end)
     if restorelight then apply("light",true) end
    if restorefuel then apply("fuel",true) end
    if restoregather then apply("gather",true) end
    for _,k in ipairs(rebuild) do
-    local unavailable=not TheWorld.ismastersim and ({boss=true,mobhp=true,beef=true,damage=true,buff=true,fire=true,ride=true})[k]
+    local unavailable=not TheWorld.ismastersim and ({boss=true,mobhp=true,beef=true,damage=true,buff=true,fire=true,ride=true,mountstats=true})[k]
     local yes,why=pcall(apply,k,not unavailable,disabled[k]);if not yes then Networking_SystemMessage("QoL HUD "..k..": "..tostring(why)) end
    end
    rawset(_G,"MW_CSS_OPENING",false);apply("menu")
@@ -1516,6 +1556,7 @@ local function loadLayout()
     local cache={};for i,m in ipairs(modules) do cache[m[1]]=staged[i] end;rawset(_G,"MQ4_MODULE_CACHE",cache)
     rawset(_G,"MQ4_BOOT_TOKEN",nil);local ok,e=pcall(function()
      bootplayer._mq190hadMob=(bootplayer.HUD.controls and bootplayer.HUD.controls.hpb~=nil) or bootplayer._mq4mobhp~=nil
+     bootplayer._mq190hadMount=bootplayer._mb~=nil or bootplayer._md~=nil or bootplayer._mk~=nil or bootplayer._mq4mountstats~=nil
      silenceLegacy(bootplayer);migrateLegacyMacros(bootplayer,launch)
     end);if not ok then Networking_SystemMessage("QoL запуск: "..tostring(e)) end
    end)
