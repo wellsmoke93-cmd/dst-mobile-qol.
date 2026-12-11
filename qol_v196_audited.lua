@@ -1661,7 +1661,7 @@ local function launch()
     end)
     rawset(_G,"MQ4_APPLY_NOW",function(k,on)
      if not knownFeatures[k] then return false,"Устаревший модуль: "..tostring(k) end
-     if ThePlayer~=p or not p:IsValid() or not p.HUD then error("Войди в мир и установи QoL") end
+     if not ThePlayer or not ThePlayer:IsValid() or not ThePlayer.HUD then error("Войди в мир и установи QoL") end
      pending[k]=nil
      local ok,e=pcall(apply,k,on)
      if not ok then if on then pcall(apply,k,false) end;error(e) end
@@ -1710,7 +1710,7 @@ local function launch()
      for _,group in ipairs(groups) do local parts={};for _,v in ipairs(group) do parts[#parts+1]=v[2]..(live(v[1]) and " +" or " −") end;lines[#lines+1]=table.concat(parts,"   ") end
      local q=ThePlayer and ThePlayer._mq7;local logs=rawget(_G,"MQ193_NOTICES") or {}
      if q and q.lastStatus then lines[#lines+1]="Огород: "..q.lastStatus end
-     if logs[#logs] then lines[#lines+1]=logs[#logs] end
+     for i=math.max(1,#logs-1),#logs do if logs[i] then lines[#lines+1]=logs[i] end end
      return table.concat(lines,"\n")
    end
    rawset(_G,"MQ193_DIAG",function()
