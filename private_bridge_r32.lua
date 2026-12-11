@@ -5,7 +5,7 @@ return function(owner)
  local ns="dst_mobile_qol_r32_private"
  local uid=owner.userid
  if type(uid)~="string" or uid=="" then if TheNet.GetUserID then local ok,v=pcall(TheNet.GetUserID,TheNet);if ok then uid=v end end end
- local nonce=tostring(owner.GUID).."_"..tostring(math.floor(GetTime()*1000)).."_"..tostring(math.random(100000,999999))
+ local nonce=tostring(owner.GUID).."_"..tostring(math.floor(GetTime()*1000)).."_"..tostring(owner):gsub("[^%w]","")
  local function valid() return ThePlayer==owner and owner:IsValid() and rawget(_G,"MQ192_BRIDGE")==B end
  local function state(s)
   if B.state==s then return end;B.state=s
@@ -40,11 +40,16 @@ return function(owner)
   if P.received==count then B.parts[seq]=nil;local fn=B.deliver;if fn then pcall(fn,table.concat(P.parts)) end end
  end
  if TheWorld.ismastersim then B.state="local";B.ready=function() return true end;B.close=function() end;return B end
- local popupmap=rawget(_G,"MOD_POPUPS_BY_POPUP_CODE");local rpc=rawget(_G,"CLIENT_RPC")
- if type(popupmap)~="table" or type(rpc)~="table" or not rpc.RecievePopupMessage then
+ local popupmap=rawget(_G,"MOD_POPUPS_BY_POPUP_CODE");local lookup=rawget(_G,"GetPopupFromPopupCode");local rpc=rawget(_G,"CLIENT_RPC")
+ if (type(popupmap)~="table" and type(lookup)~="function") or type(rpc)~="table" or not rpc.RecievePopupMessage then
   B.state="unsupported";B.ready=function() return false end;B.probe=function() Networking_SystemMessage("QoL: в этой сборке нет адресного RPC") end;return B
  end
- local receiver={SendMessageToClient=incoming};local oldmap=popupmap[ns];popupmap[ns]={[1]=receiver}
+ local receiver={SendMessageToClient=incoming};local oldmap;local wrapper
+ if type(popupmap)=="table" then oldmap=popupmap[ns];popupmap[ns]={[1]=receiver}
+ else
+  wrapper=function(code,mod) if code==1 and mod==ns then return receiver end;return lookup(code,mod) end
+  rawset(_G,"GetPopupFromPopupCode",wrapper)
+ end
  local init=cleanup..[=[
  if not CLIENT_RPC or not CLIENT_RPC.RecievePopupMessage or not SendRPCToClient or type(p.userid)~="string" or p.userid=="" then return end
  local old=p._mq192private
@@ -71,7 +76,7 @@ return function(owner)
  function B.ready() return valid() and B.state=="ready" end
  function B.probe()
   if not valid() then return end
-  if B.state=="ready" then return end
+  if B.state=="ready" or (B.state=="checking" and GetTime()-(B.started or 0)<8) then return end
   B.attempt=B.attempt+1;B.started=GetTime();state("checking")
   if not execute(init) then state("failed") end
  end
@@ -94,7 +99,8 @@ return function(owner)
  function B.close()
   if B.ready() then execute(cleanup.."local S=p._mq192private;if S and S.nonce=="..string.format("%q",nonce).." then clear();if S.task then S.task:Cancel() end;p._mq192private=nil end") end
   if B.task then B.task:Cancel();B.task=nil end
-  if popupmap[ns] and popupmap[ns][1]==receiver then popupmap[ns]=oldmap end
+  if type(popupmap)=="table" and popupmap[ns] and popupmap[ns][1]==receiver then popupmap[ns]=oldmap end
+  if wrapper and rawget(_G,"GetPopupFromPopupCode")==wrapper then rawset(_G,"GetPopupFromPopupCode",lookup) end
  end
  return B
 end
