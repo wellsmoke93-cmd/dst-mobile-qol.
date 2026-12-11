@@ -1721,6 +1721,7 @@ local function launch()
       if not shown then print(body);print(err) end
      else print(body) end
    end)
+   rawset(_G,"MQ196_DIAG",rawget(_G,"MQ193_DIAG"))
    for _,key in ipairs({"MQ187_DIAG","MQ189_DIAG","MQ190_DIAG","MQ191_DIAG","MQ192_DIAG"}) do rawset(_G,key,function() print(diagbody()) end) end
     if restorelight then apply("light",true) end
    if restorefuel then apply("fuel",true) end
@@ -1752,10 +1753,10 @@ rawset(_G,"MQ4_BOOT_TOKEN",token)
 local base="https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./"
 local modules={
  {"mq192_bridge","0e827f7cbea5fac3e32d6231cea9d01a657c7642/private_bridge_r32.lua"},
- {"mq187_client","ece449a42bcd45fc6c971c9f3a5dc45545185d96/client_qol_lifecycle_r29.lua"},
- {"mq187_farm","2856cab8502523a35aa938ee11572887040cde42/farm_warly_context_r27.lua"},
+ {"mq187_client","4de519ce23aba8abc2128216224cd2524d418b64/client_qol_r36.lua"},
+ {"mq187_farm","30f299abd95c4f0af13494b193ac59f070d6a017/farm_warly_r36.lua"},
  {"mq187_plant","7ea72cbd94c0d2b303bdf3996a281e508219f73a/farm_plant_smart_r34.lua"},
- {"mq187_kitchen","f0d59fff61f0cb60d48867374f73639e8d68a4d9/smart_kitchen_r32.lua"},
+ {"mq187_kitchen","f231ccd05b0f830c59f6385bc14d6eda3e5748e8/smart_kitchen_r36.lua"},
  {"mq187_mover","2925d1c518a3b93956b7fc0da2a49c4e416cea5f/btnplacer_audited_r24.lua"},
   {"mq187_menu","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/c7607434e83bcad1b2d4f6aade5b5b35ff132fd9/commandscreen.lua"},
  {"mq191_catalog","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/c7607434e83bcad1b2d4f6aade5b5b35ff132fd9/contents.json"},
