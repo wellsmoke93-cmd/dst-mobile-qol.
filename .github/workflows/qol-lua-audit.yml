@@ -1,0 +1,52 @@
+name: Lua 5.1 release audit
+on:
+  push:
+    paths:
+      - '.github/workflows/qol-lua-audit.yml'
+      - 'qol_v196_audited.lua'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - name: Compile pinned release and embedded code
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import re, subprocess, pathlib, tempfile, urllib.request, json
+          root = pathlib.Path(tempfile.mkdtemp())
+          release = pathlib.Path("qol_v196_audited.lua")
+          if not release.exists():
+              release = pathlib.Path("qol_v195_macro_hotfix.lua")
+          source = release.read_text()
+          def compile(name, data):
+              p = root / (name + ".lua")
+              p.write_text(data)
+              subprocess.run(["luac5.1", "-p", str(p)], check=True)
+              print("PASS", name, flush=True)
+          compile("bootstrap", source)
+          pack = re.search(r"local s=\[====\[(.*?)\]====\]", source, re.S).group(1)
+          compile("pack", pack)
+          for key, path in re.findall(r'^\s*\{"(mq\d+_\w+)","([^"]+)"\}', source, re.M):
+              if path.startswith("https://"):
+                  data = urllib.request.urlopen(path, timeout=30).read().decode()
+              else:
+                  sha, name = path.split("/", 1)
+                  data = subprocess.check_output(["git", "show", sha + ":" + name]).decode()
+              if key.endswith("catalog"):
+                  assert isinstance(json.loads(data), list)
+                  print("PASS", key, flush=True)
+              else:
+                  compile(key, data)
+          for i, match in enumerate(re.finditer(r"server\('([^']+)'.*?\[=\[(.*?)\]=\]\)", pack, re.S)):
+              # Only literal scan blocks, with a matching call before the long string.
+              if re.search(r"\)\s*;|\n", match.group(0).split("[=[",1)[0]):
+                  continue
+              compile("scan_" + str(i), "return function(p,_mq_local,_mq_emit)\n" + match.group(2) + "\nend")
+          PY
