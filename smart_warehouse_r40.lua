@@ -264,11 +264,6 @@ return function(on)
   elseif not right and RPC.ControllerActionButton then SendRPCToServer(RPC.ControllerActionButton,ACTIONS.RUMMAGE.code,e,true,true,ACTIONS.RUMMAGE.mod_name)
   else return false end;return true
  end
- local function closeContainer(e)
-  if not opened(e) then return end
-  local c=e.replica.container
-  if c.Close then pcall(c.Close,c) end
- end
  stop=function(m)
   local carried=S.stage and (S.stage.left or 0)>0
   S.active=false;S.pending=nil;S.phase=nil;S.stage=nil;S.work=nil;S.index=nil;S.route=nil;S.opened=nil;S.autoWait=nil
@@ -305,13 +300,13 @@ return function(on)
  local function requestOpen(r,now)
   if not usable(r.e) or other(r.e) then return false end
   local c=r.e.replica.container
-  if opened(r.e) and not busy(c) then return true end
-  if opened(r.e) then return nil end
+  if opened(r.e) and not busy(c) and not (c.IsReadOnlyContainer and c:IsReadOnlyContainer()) then return true end
+  if opened(r.e) then if c.IsReadOnlyContainer and c:IsReadOnlyContainer() then return false end;return nil end
   if not c:CanBeOpened() then return false end
   local pc=p.components.playercontroller
   if not idle(pc) then return nil end
   if not scene(pc,r.e) then return false end
-  S.pending={kind="open",r=r,deadline=now+math.max(12,math.min(26,8+math.sqrt(p:GetDistanceSqToInst(r.e))))}
+  S.lastWork=now;S.pending={kind="open",r=r,deadline=now+math.max(12,math.min(26,8+math.sqrt(p:GetDistanceSqToInst(r.e))))}
   return nil
  end
  local function moved(src,slot,e,dest,count,kind,r,now)
@@ -322,7 +317,7 @@ return function(on)
   local dc=dest==p and before or 0
   if dest~=p then for _,v in pairs(target:GetItems() or {}) do if valid(v) and v.prefab==e.prefab then dc=dc+stack(v) end end end
   S.pending={kind=kind,r=r,n=e.prefab,count=count,before=before,dc=dc,sc=sc,deadline=now+5,at=now+.35,src=src,slot=slot,dest=dest}
-  src:MoveItemFromCountOfSlot(slot,dest,count);return true
+  S.lastWork=now;src:MoveItemFromCountOfSlot(slot,dest,count);return true
  end
  local function pending(now)
   local q=S.pending;if not q then return false end
@@ -341,7 +336,7 @@ return function(on)
    local sourceCount=0
    if q.kind=="take" then for _,v in pairs(q.src:GetItems() or {}) do if valid(v) and v.prefab==q.n then sourceCount=sourceCount+stack(v) end end end
    if diff>0 and diff<=q.count and (q.kind=="take" and q.sc-sourceCount==diff or q.kind~="take" and destCount-q.dc==diff) then
-    S.pending=nil
+    S.pending=nil;S.lastWork=now
     if q.kind=="take" then S.stage.left=diff;snapshot(q.r)
     else
      S.done=S.done+diff;snapshot(q.r)
@@ -412,7 +407,7 @@ return function(on)
     elseif wrong then S.skipped=S.skipped+1 end
    end
   end
-  S.index=S.index+1
+  S.index=S.index+1;S.lastWork=now
  end
  local function scan(now)
   local r=S.work[S.index]
@@ -422,7 +417,7 @@ return function(on)
   if S.badOpen[r.id] then S.index=S.index+1;return end
   local yes=requestOpen(r,now)
   if yes==false then S.badOpen[r.id]=true;S.skipped=S.skipped+1;S.index=S.index+1;return elseif not yes then return end
-  snapshot(r);S.index=S.index+1;notice("Обследование: "..(S.index-1).."/"..#S.work)
+  snapshot(r);S.lastWork=now;S.index=S.index+1;notice("Обследование: "..(S.index-1).."/"..#S.work)
  end
  start=function(mode)
   if not S.loaded then notice("Загрузка настроек");return end
@@ -438,6 +433,7 @@ return function(on)
   run:SetString("Стоп");notice(S.initial and "Обследование склада" or "Разгрузка")
  end
  local function setup()
+  if not S.loaded then notice("Загрузка настроек");return end
   local x,z=pos();local list=nearby(x,z,12);local n=math.min(#list,24)
   if n==0 then notice("Нет сундуков рядом");return end
   popup("Настроить склад","Будут зарегистрированы ближайшие "..n.." контейнеров в радиусе 3 тайлов.\nПодтверди, что это твои или общие разрешённые сундуки.\nПервичная сортировка меняет их содержимое.",{
@@ -455,6 +451,26 @@ return function(on)
   if pages>1 then options[#options+1]={"Далее "..page.."/"..pages,function() pickRole(r,page%pages+1,index) end} end
   popup("Назначение сундука",labels[r.role] or r.role,options)
  end
+ local function addOpened()
+  if not S.ax then notice("Сначала настрой склад");return end
+  if #S.records>=24 then notice("Лимит: 24 сундука");return end
+  local inv=inventory()
+  for k,v in pairs(inv and inv:GetOpenContainers() or {}) do
+   local e=type(k)=="number" and v or k
+   if usable(e) and opened(e) then
+    local x,y,z=e.Transform:GetWorldPosition()
+    if (x-S.ax)^2+(z-S.az)^2<=144 then
+     local id=key(e);local exists=false;for _,r in ipairs(S.records) do if r.id==id then exists=true end end
+     if not exists then
+      local kind=types[e.prefab];local r={id=id,kind=kind,role=kind=="box" and "auto" or kind=="salt" and "raw" or "cold",e=e}
+      if not busy(e.replica.container) then snapshot(r);assign({r}) end
+      S.records[#S.records+1]=r;save();notice("Добавлен: "..name(e.prefab));return
+     end
+    end
+   end
+  end
+  notice("Открой новый сундук склада")
+ end
  local function listRoles(index)
   index=index or 1;local r=S.records[index]
   if not r then popup("Сундуки","Склад пока не настроен.",{});return end
@@ -464,10 +480,11 @@ return function(on)
    {"Исключить",function() table.remove(S.records,index);save();notice("Сундук исключён") end}})
  end
  local function settings()
+  if not S.loaded then notice("Загрузка настроек");return end
   popup("Настройки склада","Авто при возврате: "..(S.auto and "вкл." or "выкл.").."\nЗапас в сумке: "..(S.keep and "сохранять" or "не сохранять").."\nЭкипировка остаётся в сумке. Без запаса разрешено складывать и прочее.",{
    {S.auto and "Авто выкл." or "Авто вкл.",function() S.auto=not S.auto;S.away=false;S.autoWait=nil;save();notice(S.auto and "Авто при возврате" or "Авто выключено") end},
    {S.keep and "Без запаса" or "Беречь запас",function() S.keep=not S.keep;save();notice(S.keep and "Запас сохранён" or "Без запаса") end},
-   {"Сундуки",function() listRoles(1) end}})
+   {"Сундуки",function() popup("Сундуки","Назначение или добавление открытого контейнера.",{{"Список",function() listRoles(1) end},{"Добавить открытый",addOpened}}) end}})
  end
  menu=function()
   if S.active then stop("Остановлено");return end
@@ -497,8 +514,8 @@ return function(on)
    local pc=p.components.playercontroller
    if not hud() or conflict() or danger() or distance>15^2 or (pc and (pc.directwalking or pc.dragwalking)) or (inventory() and inventory():GetActiveItem()) then stop("Остановлено • управление игроком");return end
    if S.pending then pending(now);return end
-   if not idle(pc) then if now-S.lastWork>45 then stop("Нет действий • остановлено") end;return end
-   S.lastWork=now
+   if now-S.lastWork>45 then stop("Нет действий • остановлено");return end
+   if not idle(pc) then return end
    if S.phase=="scan" then scan(now) elseif S.phase=="sort" then sort(now) else deposit(now) end
   end)
   if not ok then log(tostring(e));stop("Ошибка • журнал") end
