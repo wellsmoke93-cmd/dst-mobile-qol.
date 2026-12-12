@@ -5,6 +5,8 @@ on:
       - '.github/workflows/qol-lua-audit.yml'
       - 'qol_v196_audited.lua'
       - 'qol_v197_multiplayer.lua'
+      - 'qol_v198_garden_kitchen.lua'
+      - '*_r38.lua'
       - 'coop_*_r37.lua'
   workflow_dispatch:
 permissions:
@@ -23,7 +25,9 @@ jobs:
           python3 - <<'PY'
           import re, subprocess, pathlib, tempfile, urllib.request, json
           root = pathlib.Path(tempfile.mkdtemp())
-          release = pathlib.Path("qol_v197_multiplayer.lua")
+          release = pathlib.Path("qol_v198_garden_kitchen.lua")
+          if not release.exists():
+              release = pathlib.Path("qol_v197_multiplayer.lua")
           if not release.exists():
               release = pathlib.Path("qol_v196_audited.lua")
           if not release.exists():
@@ -228,4 +232,16 @@ jobs:
               '''
               (root/"test_guest.lua").write_text(client_test)
               subprocess.run(["lua5.1",str(root/"test_guest.lua"),str(root/"mq197_client.lua")],check=True)
+          if release.name == "qol_v198_garden_kitchen.lua":
+              farm = (root/"mq187_plant.lua").read_text()
+              kitchen = (root/"mq187_kitchen.lua").read_text()
+              assert "view==4" in farm and "candidates[#candidates+1]='seeds'" in farm
+              assert "manualprefab or o[5]" in farm and "seedsmenu(1)" in farm
+              assert "ipairs({1,3,6})" in kitchen
+              assert "math.min(40,x.qty,S.qty)" in kitchen
+              assert "math.min(S.qty,S.limit)" in kitchen
+              assert "S.started>=S.target" in kitchen
+              assert "math.min(100,x.qty" not in kitchen
+              assert "До 10 казанов" not in source
+              print("PASS R38 contract: complete seed catalogue, manual selection, 1/3/6 pots, total 40 cooking cycles")
           PY
