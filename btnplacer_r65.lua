@@ -112,6 +112,8 @@ local Editor=Class(Screen,function(self,p)
  local function b(x,y,w,h,s,fn)
   return button(r,x,y,w,h,s,function()
    if not self:Active() or self.drag then return end
+   local last=self.release;local x,y=cursor()
+   if last and last.moved and not self.newPress and now()-last.at<.18 and x and math.abs(x-last.x)+math.abs(y-last.y)<40 then return end
    local ok,e=pcall(fn);if not ok then self:Message("Ошибка: "..tostring(e));notify(tostring(e)) end
   end)
  end
@@ -147,6 +149,7 @@ function Editor:Active() return self:Alive() and TheFrontEnd:GetActiveScreen()==
 function Editor:Message(s) if self.hint then self.hint.write(s) end end
 function Editor:Current() local e=self.items[self.index];if e and valid(e.widget) and resolve(self.owner,e.key)==e.widget then return e end end
 function Editor:Scan()
+ if self.saving then return end
  local key=self.requested or (self.items[self.index] and self.items[self.index].key) or get("MQ202_EDIT_TARGET")
  self.requested=nil;rawset(_G,"MQ202_EDIT_TARGET",nil)
  self:RestorePreview();self.items={};local seen={}
@@ -170,7 +173,7 @@ function Editor:Preview()
  if e then local w=e.widget;self.preview={w=w,hidden=w.shown==false};if w.shown==false then w:Show() end end
 end
 function Editor:Select(n)
- if #self.items==0 then return end
+ if self.saving or #self.items==0 then return end
  self.index=(self.index-1+n)%#self.items+1;self:Preview();self:Refresh()
 end
 function Editor:Refresh()
@@ -219,9 +222,10 @@ function Editor:Record(e,x,y)
 end
 function Editor:Apply(k,w,d)
  if not valid(w) then return end
- if finite(d.x) and finite(d.y) then w:SetPosition(d.x,d.y,0) end
- if finite(d.m) then setsize(w,d.m) end
- if finite(d.a) then setalpha(k,w,d.a) end
+ local q=point(w)
+ if finite(d.x) and finite(d.y) and (not q or math.abs(q.x-d.x)+math.abs(q.y-d.y)>.01) then w:SetPosition(d.x,d.y,0) end
+ if finite(d.m) and (not finite(w.MW_mult) or math.abs(w.MW_mult-d.m)>.001) then setsize(w,d.m) end
+ if finite(d.a) and (not finite(w.MW_alpha) or math.abs(w.MW_alpha-d.a)>.001) then setalpha(k,w,d.a) end
 end
 function Editor:MoveItem(e,map,x,y)
  if not e or not map or not valid(e.widget) or resolve(self.owner,e.key)~=e.widget then return false end
@@ -291,6 +295,7 @@ function Editor:Begin(id,x,y)
  end
  local last=self.release
  if id=="mouse" and last and last.native and now()-last.at<.15 and math.abs(x-last.x)+math.abs(y-last.y)<40 then return true end
+ self.newPress=true
  if self:InHeader(x,y) and self.map then
   local q=point(self.root);self.drag={id=id,native=id~="mouse",kind="window",x=x,y=y,px=q.x,py=q.y,map=self.map,lastX=x,lastY=y,at=now()}
  elseif self.mode=="item" and not self:InPanel(x,y) then
@@ -306,6 +311,7 @@ function Editor:Move(id,x,y)
  if id~=d.id then
   if id~="mouse" or not d.native or d.nativeMoved then return true end
  else if d.native then d.nativeMoved=true end end
+ if math.abs(x-d.lastX)+math.abs(y-d.lastY)>2 then d.moved=true end
  d.at=now();d.lastX,d.lastY=x,y
  if d.kind=="window" then self:MoveWindow(d.px+(x-d.x)/d.map.dx,d.py+(y-d.y)/d.map.dy)
  else self:MoveItem(d.e,d.map,x,y) end
@@ -315,7 +321,7 @@ function Editor:End(id,x,y)
  local d=self.drag;if not d then return false end
  if d.id~=id then if id=="mouse" and d.native then d.mouseUp=now() end;return true end
  if coords(x,y) then self:Move(id,x,y) end
- self.release={native=d.native,x=d.lastX,y=d.lastY,at=now()};self.drag=nil;self.lastEdit=now();return true
+ self.release={native=d.native,x=d.lastX,y=d.lastY,at=now(),moved=d.moved or d.kind=="item"};self.newPress=nil;self.drag=nil;self.lastEdit=now();return true
 end
 function Editor:Bind()
  local function attach(k,fn)
@@ -349,7 +355,12 @@ function Editor:OnControl(c,down)
   if down then
    if self.drag then self.controlDrag=true;return true end
    local focus=self.GetDeepestFocus and self:GetDeepestFocus()
-   local w=focus;while w and w~=self do if w==self.root and focus~=self.header then return Editor._base.OnControl(self,c,down) end;w=w.parent end
+   local w=focus;local onHeader=false
+   while w and w~=self do
+    if w==self.header then onHeader=true end
+    if w==self.root and not onHeader then self.newPress=true;return Editor._base.OnControl(self,c,down) end
+    w=w.parent
+   end
    local x,y=cursor();self.controlDrag=self:Begin("mouse",x,y);if self.controlDrag then return true end
   elseif self.controlDrag or self.drag then self.controlDrag=nil;self:End("mouse");return true end
  end
@@ -359,11 +370,12 @@ function Editor:OnBecomeActive()
  Editor._base.OnBecomeActive(self);self:Show();self:Fit()
 end
 function Editor:OnBecomeInactive()
- self.drag=nil;self.controlDrag=nil;Editor._base.OnBecomeInactive(self)
+ if self.drag then self:End(self.drag.id) end;self.drag=nil;self.controlDrag=nil;Editor._base.OnBecomeInactive(self)
 end
 function Editor:SavePos(manual)
- if not self.ready or self.saving or self.drag then return end
+ if self.saving or self.drag then return end
  if not next(self.dirty) then self:Message("Сохранено");if self.closing then self:FinishClose() end;return end
+ if not self.ready then self.closing=nil;self:Message("Настройки ещё загружаются.");return end
  local f=get("MQ46_LAYOUT_SAVE");if not f then self:Message("Хранилище HUD недоступно");return end
  local p,s,a=copy(get("MW_BP_POS")),copy(get("MW_BP_SCALE")),copy(get("MW_BP_ALPHA"))
  local batch=self.dirty
@@ -399,6 +411,8 @@ function Editor:OnUpdate(dt)
  Editor._base.OnUpdate(self,dt)
  if not self:Active() then return true end
  local t=now()
+ local poll=get("MQ65_LAYOUT_POLL");if self.saving and poll then poll() end
+ if not self:Active() then return true end
  if not self.ready and get("MQ4_HUD_CACHE_READY") then self.ready=true;self:Scan() end
  if self.drag then
   local d=self.drag
@@ -414,7 +428,7 @@ function Editor:OnUpdate(dt)
   self.nextUI=t+.15;self.root:Show()
   local W,H=TheSim:GetScreenSize();if W~=self.W or H~=self.H then self.drag=nil;self:Fit() end
   local e=self:Current()
-  if not e and #self.items>0 and not self.saving then self:Scan();e=self:Current() end
+  if not e and not self.saving and (not self.nextScan or t>=self.nextScan) then self.nextScan=t+1;self:Scan();e=self:Current() end
   if e then
    local d=self.dirty[e.key]
    if d and not self.drag then self:Apply(e.key,e.widget,d) end
