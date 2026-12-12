@@ -1027,8 +1027,11 @@ local BP = Class(Screen, function(self)
         x,y=coords(x,y)
         local d=self.dragState
         if not d or not active() or not x or (self.saving and d.kind~="window") then return false end
-        if id~=d.id then return id=="mouse" and d.mouse or false end
-        if d.native then d.nativeAt=uiNow() end
+        if id~=d.id then
+            if id~="mouse" or not d.mouse then return false end
+            -- A few mobile builds send native down/up but only emulated mouse motion.
+            if d.nativeMoved or d.mouseUp or uiNow()-(d.nativeAt or d.at)<.12 then return true end
+        elseif d.native then d.nativeAt=uiNow();d.nativeMoved=true;d.mouseUp=nil end
         if x==d.lastX and y==d.lastY then return true end
         d.at=uiNow();d.lastX,d.lastY=x,y
         if math.abs(x-d.x)+math.abs(y-d.y)>5 then d.moved=true end
@@ -1047,7 +1050,7 @@ local BP = Class(Screen, function(self)
         if id~=d.id then return false end
         drag(id,x,y)
         if d.native then self.nativeEnd={at=uiNow(),x=d.lastX,y=d.lastY} end
-        self.clearDrag();if active() then self:Update() end
+        self.clearDrag();if active() and not self.saving then self:Update() end
         return true
     end
     local function mouse(button,down,x,y)
@@ -1109,8 +1112,9 @@ local BP = Class(Screen, function(self)
         if not active() then self.clearDrag();return end
         local now=uiNow()
         if d.native then
-            if d.mouseUp and now-math.max(d.mouseUp,d.nativeAt or 0)>.35 then endDrag(d.id);return end
-            if now-d.at>30 then cancel(d.id) end
+            if d.mouseUp and not d.nativeMoved and now-math.max(d.mouseUp,d.nativeAt or 0)>.8 then endDrag(d.id);return end
+            if now-d.at>30 then cancel(d.id);return end
+            if d.mouse and not d.nativeMoved and not d.mouseUp then local x,y=cursor();if x then drag("mouse",x,y) end end
             return
         end
         local ok,down=pcall(function() return TheInput:IsMouseDown(MOUSEBUTTON_LEFT or 1000) end)
