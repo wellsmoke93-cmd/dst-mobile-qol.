@@ -1,0 +1,613 @@
+-- R42 Smart Warehouse. Ordinary container actions only; no server execute, spawning or dropping.
+local roles={"wood","stone","plants","monster","craft","magic","gear","decor","other"}
+local labels={wood="Дерево и топливо",stone="Камень и руда",plants="Растительные ресурсы",monster="Добыча с существ",craft="Компоненты крафта",magic="Магия и редкости",gear="Инструменты и экипировка",decor="Декор и строительство",other="Прочее",cold="Еда и семена",raw="Сырые продукты",meal="Готовая еда",seed="Семена",auto="Свободный сундук"}
+local function set(s) local t={};for n in s:gmatch("%S+") do t[n]=true end;return t end
+local groups={
+ wood=set("log charcoal boards driftwood_log cutreeds"),
+ stone=set("rocks flint goldnugget nitre marble moonrocknugget thulecite thulecite_pieces cutstone redgem bluegem purplegem orangegem yellowgem greengem opalpreciousgem"),
+ plants=set("cutgrass twigs petals petals_evil reeds pinecone acorn twiggy_nut dug_grass dug_sapling dug_berrybush dug_berrybush2 dug_berrybush_juicy dug_marsh_bush livinglog"),
+ monster=set("silk spidergland houndstooth stinger tentaclespots pigskin manrabbit_tail beefalowool beardhair feathers_robin feathers_robin_winter feathers_crow feathers_canary coontail slurtle_shellpieces slurtleslime mosquitosack chester_eyebone boneshard"),
+ craft=set("rope papyrus waxpaper transistor gears nightmarefuel rope silkboards cookiecuttershell barnacle_shell shell_cluster rope bridge_item"),
+ magic=set("nightmarefuel purebrilliance dreadstone lunarplant_husk voidcloth horrorfuel alterguardianhatshard dragon_scales deerclops_eyeball minotaurhorn shroom_skin royal_jelly shadowheart atrium_key malbatross_beak"),
+ decor=set("turf_forest turf_grass turf_savanna turf_rocky turf_road turf_carpetfloor turf_woodfloor turf_checkerfloor wall_hay_item wall_wood_item wall_stone_item wall_moonrock_item fence_item fence_gate_item")
+}
+local reserve={log=10,cutgrass=10,twigs=10,flint=5,rocks=5,torch=1,lantern=1,lightbulb=4,healingsalve=4,bandage=4,spidergland=3,cutreeds=0}
+local essential=set("chester_eyebone hutch_fishbowl beef_bell pocketwatch_recall pocketwatch_warp pocketwatch_heal pocketwatch_revive pocketwatch_portal bookstation book_birds book_tentacles book_gardening book_sleep book_brimstone book_fish book_fire book_web book_temperature book_light book_moon book_rain book_research_station book_horticulture book_horticulture_upgraded book_silviculture cookbook waxwelljournal abigail_flower lucy lighter balloonparty balloonvest balloonhat balloon_speed balloon_map portablecookpot_item portableblender_item portablespicer_item wobybig woby")
+local types={treasurechest="box",dragonflychest="box",icebox="cold",saltbox="salt"}
+local cooking
+local ok,v=pcall(require,"cooking");if ok then cooking=v end
+local function tag(e,t) return e.HasTag and e:HasTag(t) end
+local function category(e)
+ local n=e.prefab or ""
+ if n=="seeds" or n:match("_seeds$") then return "seed" end
+ if n=="spoiled_food" or n=="rottenegg" then return "craft" end
+ if n=="lightbulb" then return tag(e,"icebox_valid") and "raw" or "wood" end
+ if n=="fireflies" then return "wood" end
+ if n=="healingsalve" or n=="bandage" then return "craft" end
+ if essential[n] then return "gear" end
+ for _,k in ipairs({"magic","wood","stone","plants","monster","craft","decor"}) do if groups[k][n] then return k end end
+ if n:match("^turf_") or n:match("^wall_.*_item$") or n:match("^fence_") then return "decor" end
+ if cooking and cooking.recipes then for _,r in pairs(cooking.recipes) do if type(r)=="table" and r[n] then return "meal" end end end
+ if cooking and cooking.ingredients and cooking.ingredients[n] then return "raw" end
+ if tag(e,"edible_MEAT") or tag(e,"edible_VEGGIE") or tag(e,"edible_INSECT") or tag(e,"edible_SEEDS") or tag(e,"edible_GENERIC") or tag(e,"edible_GOODIES") or tag(e,"edible_RAW") then return "raw" end
+ if tag(e,"weapon") or tag(e,"tool") or tag(e,"armor") or (e.replica and e.replica.equippable) then return "gear" end
+ return "other"
+end
+local function protected(e)
+ local ii=e.replica and e.replica.inventoryitem
+ if ii and ii.IsLockedInSlot and ii:IsLockedInSlot() then return true end
+ return essential[e.prefab] or tag(e,"irreplaceable") or tag(e,"heavy") or tag(e,"smallcreature") or tag(e,"bundle") or tag(e,"backpack") or tag(e,"bundle_container") or (ii and ii.CanGoInContainer and not ii:CanGoInContainer()) or (ii and ii.CanOnlyGoInPocket and ii:CanOnlyGoInPocket()) or (e.replica and e.replica.container) or false
+end
+local function matches(role,cat,kind)
+ if kind=="salt" then return cat=="raw" end
+ if kind=="cold" then return (cat=="raw" or cat=="meal" or cat=="seed") and (role=="cold" or role==cat) end
+ return cat~="raw" and cat~="meal" and cat~="seed" and (role==cat or role=="auto")
+end
+local function assign(records)
+ local claimed={};local cold={}
+ for _,r in ipairs(records) do
+  if r.kind=="box" and r.role and r.role~="auto" then claimed[r.role]=true end
+  if r.kind=="cold" then cold[#cold+1]=r end
+ end
+ local coldroles={"raw","meal","seed"};local used={}
+ for _,r in ipairs(cold) do if r.role~="cold" and r.role then used[r.role]=true end end
+ if #cold>=3 then
+  for _,r in ipairs(cold) do if not r.locked and (r.role=="cold" or not r.role) then
+   local best,score
+   for _,k in ipairs(coldroles) do if not used[k] then local n=(r.counts and r.counts[k]) or 0;if not score or n>score then best,score=k,n end end end
+   if best then r.role=best;used[best]=true end
+  end end
+ elseif #cold==2 then
+  local first=cold[1];local second=cold[2]
+  if first.role=="cold" and second.role=="cold" and not first.locked and not second.locked then
+   local a=(first.counts and first.counts.seed) or 0;local b=(second.counts and second.counts.seed) or 0
+   if a>=b then first.role="seed" else second.role="seed" end
+  end
+ end
+ for _,r in ipairs(records) do
+  if r.kind=="salt" then r.role="raw"
+  elseif r.kind=="cold" then r.role=r.role or "cold"
+  elseif not r.role or r.role=="auto" then
+   local best,score
+   for _,k in ipairs(roles) do
+    local n=(r.counts and r.counts[k]) or 0
+    local weight=n*100+(claimed[k] and 0 or 10000)
+    if n>0 and (not score or weight>score) then best,score=k,weight end
+   end
+   r.role=best or "auto";if best then claimed[best]=true end
+  end
+ end
+end
+local function stack(e)
+ local s=e and e.replica and e.replica.stackable
+ return s and s:StackSize() or 1
+end
+local function maxstack(e)
+ local s=e and e.replica and e.replica.stackable
+ return s and s.MaxSize and s:MaxSize() or 1
+end
+local function valid(e) return e and e.IsValid and e:IsValid() end
+local function capacity(c,e,emptyonly)
+ if not c or not c.GetNumSlots or not c.CanTakeItemInSlot or not c.GetItemInSlot then return 0 end
+ if c.IsReadOnlyContainer and c:IsReadOnlyContainer() then return 0 end
+ local accepts=not c.AcceptsStacks or c:AcceptsStacks()
+ local room=0
+ for slot=1,c:GetNumSlots() do
+  if c:CanTakeItemInSlot(e,slot) then
+   local x=c:GetItemInSlot(slot)
+   if not x then room=room+(accepts and math.max(1,maxstack(e)) or 1)
+   elseif accepts and not emptyonly and x.prefab==e.prefab then
+    local st=x.replica and x.replica.stackable
+    if st and st.CanStackWith and st:CanStackWith(e) then room=room+math.max(0,st:MaxSize()-st:StackSize()) end
+   end
+  end
+ end
+ return room
+end
+local function allowance(e,total,keep)
+ if protected(e) then return 0 end
+ local cat=category(e);if cat=="gear" or (cat=="other" and keep) then return 0 end
+ local n=reserve[e.prefab] or (cat=="meal" and 3 or 0)
+ if not keep then n=0 end
+ return math.max(0,math.min(stack(e),total-n))
+end
+return function(on)
+ if on=="test" then return {category=category,matches=matches,assign=assign,allowance=allowance,capacity=capacity,labels=labels} end
+ local p=assert(ThePlayer,"Войди в мир")
+ local old=p._mqstore
+ if old and old.close then old.close() end
+ p._mqstore=nil;p._mq4store=nil
+ if not on then return end
+ local W=require("widgets/widget");local B=require("widgets/imagebutton");local T=require("widgets/text");local I=require("widgets/image")
+ local S={records={},keep=true,auto=false,active=false,loaded=false,away=false,done=0,skipped=0}
+ p._mqstore=S
+ local function live() return ThePlayer==p and valid(p) and p._mqstore==S end
+ local function hud() return live() and not p:HasTag("playerghost") and TheFrontEnd:GetActiveScreen()==p.HUD and not rawget(_G,"MW_BP_SCREEN") end
+ local function log(m) local f=rawget(_G,"MQ193_LOG");if f then f("Склад",m) else print("Склад: "..m) end end
+ local function pos() local x,y,z=p.Transform:GetWorldPosition();return x,z end
+ local function inventory() return p.replica and p.replica.inventory end
+ local function invrows()
+  local out={};local inv=inventory()
+  local function add(c)
+   if not c then return end
+   for slot,e in pairs(c:GetItems() or {}) do if type(slot)=="number" and valid(e) then out[#out+1]={c=c,slot=slot,e=e} end end
+  end
+  if inv then add(inv);add(inv:GetOverflowContainer()) end
+  table.sort(out,function(a,b) if a.c==b.c then return a.slot<b.slot end;return a.c==inv end)
+  return out
+ end
+ local function total(n)
+  local count=0;for _,r in ipairs(invrows()) do if r.e.prefab==n then count=count+stack(r.e) end end;return count
+ end
+ local function personalSnapshot(n)
+  local result={}
+  for _,row in ipairs(invrows()) do if row.e.prefab==n then
+   result[row.c]=result[row.c] or {}
+   result[row.c][row.slot]={e=row.e,num=stack(row.e)}
+  end end
+  return result
+ end
+ local function stageRows(stage)
+  local out={}
+  for _,row in ipairs(invrows()) do if row.e.prefab==stage.n and not protected(row.e) then
+   local prior=stage.baseline[row.c] and stage.baseline[row.c][row.slot]
+   local base=prior and prior.e==row.e and prior.num or 0
+   if not prior or prior.e==row.e then
+    local added=stack(row.e)-base
+    if added>0 then row.added=added;out[#out+1]=row end
+   end
+  end end
+  return out
+ end
+ local function name(n) return STRINGS and STRINGS.NAMES and STRINGS.NAMES[n:upper()] or n end
+ local function key(e)
+  local x,y,z=e.Transform:GetWorldPosition()
+  return e.prefab..":"..string.format("%.2f:%.2f",x,z)
+ end
+ local function busy(c)
+  return c and ((c.IsBusy and c:IsBusy()) or (c.classified and c.classified.IsBusy and c.classified:IsBusy()))
+ end
+ local function usable(e)
+  return valid(e) and types[e.prefab] and e.replica and e.replica.container and not e:HasTag("burnt") and not e:HasTag("burning") and not e:HasTag("INLIMBO")
+ end
+ local function opened(e)
+  return usable(e) and e.replica.container:IsOpenedBy(p)
+ end
+ local function other(e)
+  local c=e.components and e.components.container
+  return c and c.IsOpenedByOthers and c:IsOpenedByOthers(p)
+ end
+ local function nearby(x,z,radius)
+  local t={}
+  for _,e in ipairs(TheSim:FindEntities(x,0,z,radius,nil,{"INLIMBO","burnt","burning","NOCLICK"})) do
+   if usable(e) then t[#t+1]={e=e,id=key(e),kind=types[e.prefab]} end
+  end
+  table.sort(t,function(a,b) local da,db=p:GetDistanceSqToInst(a.e),p:GetDistanceSqToInst(b.e);if da==db then return a.id<b.id end;return da<db end)
+  return t
+ end
+ local function findRecords()
+  local out={};if not S.ax then return out end
+  local found={}
+  for _,r in ipairs(nearby(S.ax,S.az,12)) do found[r.id]=r.e end
+  for _,r in ipairs(S.records) do r.e=found[r.id];if usable(r.e) then out[#out+1]=r end end
+  return out
+ end
+ local storekey
+ if TheNet.GetSessionIdentifier then
+  local yes,id=pcall(TheNet.GetSessionIdentifier,TheNet)
+  if yes and type(id)=="string" and #id>0 then storekey="mq200_store_"..id:gsub("[^%w_]","_")..(TheWorld:HasTag("cave") and "_cave" or "_surface") end
+ end
+ local function save()
+  if not storekey or not S.loaded or not S.ax then return end
+  local out={string.format("%.3f|%.3f|%s|%s",S.ax,S.az,S.keep and "1" or "0",S.auto and "1" or "0")}
+  for _,r in ipairs(S.records) do out[#out+1]=r.id.."|"..r.kind.."|"..(r.role or "auto").."|"..(r.locked and "1" or "0") end
+  TheSim:SetPersistentString(storekey,table.concat(out,"\n"),false,function(ok) if ok==false and live() then log("Не удалось сохранить схему") end end)
+ end
+ if storekey then
+  TheSim:GetPersistentString(storekey,function(ok,data)
+   if not live() then return end
+   if ok and type(data)=="string" then
+    local x,z,keep,auto=data:match("^([%-%d%.]+)|([%-%d%.]+)|([01])|([01])")
+    if tonumber(x) and tonumber(z) then
+     S.ax,S.az=tonumber(x),tonumber(z);S.keep=keep=="1";S.auto=auto=="1"
+     local seen={}
+     for row in data:gmatch("[^\n]+") do local id,kind,role,locked=row:match("^([^|]+)|([%w]+)|([%w]+)|([01])$")
+      if not id then id,kind,role=row:match("^([^|]+)|([%w]+)|([%w]+)$") end
+      if id and (kind=="box" or kind=="cold" or kind=="salt") and labels[role] and not seen[id] and #S.records<24 then
+       seen[id]=true;S.records[#S.records+1]={id=id,kind=kind,role=role,locked=locked=="1"}
+      end
+     end
+    end
+   end
+   S.loaded=true
+  end)
+ else S.loaded=true end
+ local root=p.HUD:AddChild(W("WarehouseAnchor"));S.root=root
+ root:SetHAnchor(ANCHOR_LEFT);root:SetVAnchor(ANCHOR_BOTTOM);root:SetPosition(0,0,0)
+ local w=root:AddChild(W("Warehouse"));w:SetPosition(435,250,0);w:SetScaleMode(SCALEMODE_PROPORTIONAL);w.MW_bs=.84;w:SetScale(.84,.84,.84);p._mq4store=w
+ local style=rawget(_G,"MQ4_THEME_CARD");if style then pcall(style,w,0,0,276,116) else local a=w:AddChild(I("images/global.xml","square.tex"));a:ScaleToSize(276,116);a:SetTint(.12,.08,.14,.95);a:SetClickable(false) end
+ local function txt(parent,x,y,n,s,width)
+  local t=parent:AddChild(T(CHATFONT or UIFONT,n,s));t:SetPosition(x,y,0);t:SetColour(1,.96,.91,1);t:SetClickable(false)
+  if width then
+   local raw=t.SetString;local last
+   function t:SetString(v)
+    v=tostring(v or "");if v==last then return end;last=v
+    if self.ResetRegionSize then self:ResetRegionSize() end;self:SetSize(n);raw(self,v)
+    local a=self:GetRegionSize();local size=n
+    while type(a)=="number" and a>width and size>18 do size=size-1;self:SetSize(size);a=self:GetRegionSize() end
+    self:SetRegionSize(width,n+9);self:SetHAlign(ANCHOR_MIDDLE)
+   end;t:SetString(s)
+  end
+  return t
+ end
+ local marks={};local markroot;local untilMarks=0;local markedId
+ local shortlabels={wood="Дерево",stone="Камень / руда",plants="Растения",monster="Добыча",craft="Крафт",magic="Магия",gear="Экипировка",decor="Строительство",other="Прочее",cold="Еда / семена",raw="Сырые продукты",meal="Готовая еда",seed="Семена",auto="Свободно"}
+ local function clearMarks()
+  for id,m in pairs(marks) do if m and m.inst and m.inst:IsValid() then m:Kill() end;marks[id]=nil end
+ end
+ local function showMarks(id)
+  if not p.HUD.controls then log("Метки недоступны");return end
+  markedId=id;untilMarks=GetTime()+12
+ end
+ local function updateMarks(now)
+  if now>=untilMarks or not hud() or S.active then if next(marks) then clearMarks() end;return end
+  local controls=p.HUD.controls
+  if not controls or not controls.GetWorldPosition or not controls.GetScale or not TheSim.GetScreenPos or not TheSim.GetScreenSize then return end
+  local origin=controls:GetWorldPosition();local scale=controls:GetScale();local sw,sh=TheSim:GetScreenSize()
+  if not origin or not scale or not scale.x or not scale.y or scale.x==0 or scale.y==0 then return end
+  if not markroot then markroot=controls:AddChild(W("WarehouseLabels"));markroot:SetPosition(0,0,0);markroot:SetClickable(false) end
+  local shown={}
+  for _,r in ipairs(findRecords()) do
+   if (not markedId or markedId==r.id) and p:GetDistanceSqToInst(r.e)<=144 then
+    local x,y,z=r.e.Transform:GetWorldPosition();local sx,sy=TheSim:GetScreenPos(x,y+2,z)
+    if type(sx)=="number" and type(sy)=="number" and sx>60 and sy>30 and sx<sw-60 and sy<sh-35 then
+     local m=marks[r.id]
+     if not m then
+      m=markroot:AddChild(W("StorageLabel"));m:SetClickable(false)
+      local bg=m:AddChild(I("images/global.xml","square.tex"));bg:ScaleToSize(170,32);bg:SetTint(.08,.06,.10,.9);bg:SetClickable(false)
+      m.label=txt(m,0,0,23,"",162);marks[r.id]=m
+     end
+     m.label:SetString(shortlabels[r.role] or r.role);m:SetPosition((sx-origin.x)/scale.x,(sy-origin.y)/scale.y,0);m:Show();shown[r.id]=true
+    end
+   end
+  end
+  for id,m in pairs(marks) do if not shown[id] then m:Hide() end end
+ end
+ local status=txt(w,0,-38,22,"Склад",264)
+ local title=txt(w,0,40,25,"Умный склад",264)
+ local function notice(m) status:SetString(m);S.last=m end
+ local stop,start,menu,setup
+ local function button(x,y,width,label,fn)
+  local b=w:AddChild(B("images/global.xml","square.tex","square.tex","square.tex"))
+  b:SetPosition(x,y,0);b.scale_on_focus=false;b.move_on_click=false
+  if b.ForceImageSize then b:ForceImageSize(width,42) else b.image:ScaleToSize(width,42);b.size_x=width;b.size_y=42 end
+  b.image:SetTint(.35,.25,.35,1)
+  local t=txt(b,0,0,24,label,width-8)
+  b:SetOnClick(function() if hud() then local ok,e=pcall(fn);if not ok then log(tostring(e));if stop then stop("Ошибка • журнал") end end end end)
+  return t
+ end
+ local run=button(-49,3,169,"Разгрузить",function() if S.active then stop("Остановлено") elseif #S.records==0 then setup() else start("deposit") end end)
+ button(92,3,100,"Меню",function() menu() end)
+ local restore=rawget(_G,"MQ4_HUD_RESTORE");if restore then pcall(restore,p,"_mq4store",w) end
+ local function popup(title,body,options)
+  local P=require("screens/redux/popupdialog");local buttons={}
+  for _,r in ipairs(options) do local fn=r[2];buttons[#buttons+1]={text=r[1],cb=function() TheFrontEnd:PopScreen();if hud() then local ok,e=pcall(fn);if not ok then log(tostring(e));stop("Ошибка • журнал") end end end} end
+  buttons[#buttons+1]={text="Назад",cb=function() TheFrontEnd:PopScreen() end}
+  TheFrontEnd:PushScreen(P(title,body,buttons,230,"bigger","dark_wide"))
+ end
+ local function conflict()
+  local k=p._mqkitchen;local f=p._mq7;local a=p._mq178r
+  local h=a and a.heal
+  local hp=p.replica and p.replica.health
+  local urgent=h and h.active and hp and hp.GetPercent and hp:GetPercent()<=.35
+  return urgent or (h and h.active and (h.healing or h.wait)) or p._mqpause or (k and (k.active or k.options or k.guideOpen)) or (f and (f.tilling or f.farmoptions or ((f.farmmode or 0)>0 and not f.smartidle))) or (a and a.fishing and a.fishing.active)
+ end
+ local function danger()
+  local c=p.replica and p.replica.combat
+  if c and c.GetTarget and c:GetTarget() then return true end
+  local x,z=pos()
+  for _,e in ipairs(TheSim:FindEntities(x,0,z,9,{"_combat"},{"INLIMBO","player","isdead"})) do
+   local co=e.replica and e.replica.combat
+   if co and co.GetTarget and co:GetTarget()==p then return true end
+  end
+  return false
+ end
+ local function idle(pc)
+  local i=inventory()
+  return pc and pc:IsEnabled() and not pc:IsBusy() and not pc:IsDoingOrWorking() and not pc.directwalking and not pc.dragwalking and not pc.placer and not pc.deployplacer and not p:GetBufferedAction() and not p:HasTag("moving") and i and not i:GetActiveItem() and not i:IsHeavyLifting() and not busy(i) and not (p.replica.rider and p.replica.rider:IsRiding())
+ end
+ local function scene(pc,e)
+  if not pc.GetSceneItemControllerAction then return false end
+  local a,b=pc:GetSceneItemControllerAction(e);local right=false
+  if not a or a.action~=ACTIONS.RUMMAGE or a.target~=e then a=b;right=true end
+  if not a or a.action~=ACTIONS.RUMMAGE or a.target~=e then return false end
+  if pc.ismastersim then pc:DoAction(a)
+  elseif right and RPC.ControllerAltActionButton then SendRPCToServer(RPC.ControllerAltActionButton,ACTIONS.RUMMAGE.code,e,true,true,ACTIONS.RUMMAGE.mod_name)
+  elseif not right and RPC.ControllerActionButton then SendRPCToServer(RPC.ControllerActionButton,ACTIONS.RUMMAGE.code,e,true,true,ACTIONS.RUMMAGE.mod_name)
+  else return false end;return true
+ end
+ stop=function(m)
+  local carried=S.stage and ((S.stage.left or 0)>0 or (S.pending and S.pending.kind=="take"))
+  S.active=false;S.pending=nil;S.phase=nil;S.stage=nil;S.work=nil;S.index=nil;S.route=nil;S.opened=nil;S.autoWait=nil
+  if carried then m=(m or "Остановлено").." • остаток в сумке" end
+  run:SetString(#S.records==0 and "Настроить" or "Разгрузить");notice(m or "Остановлено");log(m or "Остановлено")
+ end
+ S.close=function()
+  if S.task then S.task:Cancel();S.task=nil end
+  S.active=false;S.pending=nil;clearMarks()
+  if markroot and markroot.inst and markroot.inst:IsValid() then markroot:Kill() end
+  if root and root.inst and root.inst:IsValid() then root:Kill() end
+ end
+ local function snapshot(r)
+  local c=r.e.replica.container;local items={};local count={};local slots=0
+  for slot,e in pairs(c:GetItems() or {}) do if type(slot)=="number" and valid(e) then
+   local cat=category(e);count[cat]=(count[cat] or 0)+1;slots=slots+1
+   items[#items+1]={n=e.prefab,cat=cat,nstack=stack(e),max=maxstack(e),slot=slot,protected=protected(e) and true or false}
+  end end
+  r.items=items;r.counts=count;r.free=math.max(0,c:GetNumSlots()-slots);r.scanned=true
+ end
+ local function route(cat,n,source,mergeOnly)
+  local candidates={}
+  for _,r in ipairs(S.work or {}) do
+   if r~=source and usable(r.e) and not S.badOpen[r.id] and not S.bad[r.id..":"..n] and matches(r.role,cat,r.kind) and (r.scanned or S.phase=="deposit") then
+    local same,room,stackroom=0,r.free or 0,0
+    for _,v in ipairs(r.items or {}) do if v.n==n then same=same+1;stackroom=stackroom+math.max(0,v.max-v.nstack) end end
+    room=room+stackroom
+    local score=(r.role==cat and 100 or r.role=="auto" and 0 or 40)+(same>0 and 30 or 0)+(room>0 and 10 or 0)
+    if (not r.scanned or room>0) and (not mergeOnly or (source and r.id<source.id and stackroom>0 and r.role~="auto")) then candidates[#candidates+1]={r=r,score=score} end
+   end
+  end
+  table.sort(candidates,function(a,b) if a.score~=b.score then return a.score>b.score end;return a.r.id<b.r.id end)
+  return candidates[1] and candidates[1].r
+ end
+ local function requestOpen(r,now)
+  if not usable(r.e) or other(r.e) then return false end
+  local c=r.e.replica.container
+  if opened(r.e) and not busy(c) and not (c.IsReadOnlyContainer and c:IsReadOnlyContainer()) then return true end
+  if opened(r.e) then if c.IsReadOnlyContainer and c:IsReadOnlyContainer() then return false end;return nil end
+  if not c:CanBeOpened() then return false end
+  local pc=p.components.playercontroller
+  if not idle(pc) then return nil end
+  if not scene(pc,r.e) then return false end
+  S.lastWork=now;S.pending={kind="open",r=r,deadline=now+math.max(12,math.min(26,8+math.sqrt(p:GetDistanceSqToInst(r.e))))}
+  return nil
+ end
+ local function moved(src,slot,e,dest,count,kind,r,now)
+  local target=dest==p and inventory() or dest.replica.container
+  if not target or not src.MoveItemFromCountOfSlot or busy(src) or busy(target) or src:GetItemInSlot(slot)~=e or protected(e) then return false end
+  local before=total(e.prefab);local sc=0
+  if kind=="take" then
+   S.stage.baseline=personalSnapshot(e.prefab)
+   for _,v in pairs(src:GetItems() or {}) do if valid(v) and v.prefab==e.prefab then sc=sc+stack(v) end end
+  end
+  local dc=dest==p and before or 0
+  if dest~=p then for _,v in pairs(target:GetItems() or {}) do if valid(v) and v.prefab==e.prefab then dc=dc+stack(v) end end end
+  S.pending={kind=kind,r=r,n=e.prefab,count=count,before=before,dc=dc,sc=sc,deadline=now+5,at=now+.35,src=src,slot=slot,dest=dest}
+  S.lastWork=now;src:MoveItemFromCountOfSlot(slot,dest,count);return true
+ end
+ local function pending(now)
+  local q=S.pending;if not q then return false end
+  if q.kind=="open" then
+   if opened(q.r.e) and not busy(q.r.e.replica.container) and not other(q.r.e) then S.pending=nil;S.opened=q.r.e;S.lastWork=now;return true end
+   if now>=q.deadline then S.badOpen[q.r.id]=true;S.pending=nil;S.route=nil;S.skipped=S.skipped+1 end
+   return true
+  end
+  if now<q.at then return true end
+  local c=q.dest==p and inventory() or usable(q.dest) and q.dest.replica.container
+  if not c or (q.dest~=p and not opened(q.dest)) or (q.kind=="take" and not opened(q.r.e)) then
+   if now>=q.deadline then stop("Перенос прерван • проверь вещи") end
+   return true
+  end
+  if not busy(q.src) and not busy(c) then
+   local after=total(q.n);local diff=q.kind=="take" and after-q.before or q.before-after
+   local destCount=0
+   if q.dest~=p then for _,v in pairs(c:GetItems() or {}) do if valid(v) and v.prefab==q.n then destCount=destCount+stack(v) end end end
+   local sourceCount=0
+   if q.kind=="take" then for _,v in pairs(q.src:GetItems() or {}) do if valid(v) and v.prefab==q.n then sourceCount=sourceCount+stack(v) end end end
+   if diff>0 and diff<=q.count and (q.kind=="take" and q.sc-sourceCount==diff or q.kind~="take" and destCount-q.dc==diff) then
+    S.pending=nil;S.lastWork=now
+    if q.kind=="take" then
+     S.stage.left=diff;snapshot(q.r)
+     for key in pairs(S.bad) do if key:sub(1,#q.r.id+1)==q.r.id..":" then S.bad[key]=nil end end
+     local found=0;for _,row in ipairs(stageRows(S.stage)) do found=found+row.added end
+     if found~=diff then stop("Стопки изменились • остаток в сумке");return true end
+    else
+     S.done=S.done+diff;snapshot(q.r)
+     if q.r.role=="auto" then q.r.role=S.stage and S.stage.cat or S.depositCat;save() end
+     if S.stage then S.stage.left=S.stage.left-diff;if S.stage.left<=0 then S.stage=nil;S.route=nil end end
+    end
+    notice("Перенесено: "..S.done);return true
+   end
+  end
+  if now>=q.deadline then stop("Нет подтверждения • вещи проверь");return true end
+  return true
+ end
+ local function deposit(now)
+  local stage=S.stage
+  local row,cat,count,r
+  if stage then
+   local added=stageRows(stage);row=added[1];cat=stage.cat
+   local sum=0;for _,v in ipairs(added) do sum=sum+v.added end
+   if not row or sum~=stage.left then stop("Стопки изменились • проверь сумку");return end
+   count=math.min(stage.left,row.added)
+   r=S.route or route(cat,stage.n,stage.source,stage.mergeOnly)
+  else
+   for _,v in ipairs(invrows()) do
+    local n=allowance(v.e,total(v.e.prefab),S.keep);local k=category(v.e)
+    if n>0 then local hit=route(k,v.e.prefab);if hit then row,cat,count,r=v,k,n,hit;break end end
+   end
+  end
+  if not row or not r then
+   if stage then stop("Нет места • остаток в сумке");return end
+   if S.initial then S.phase="sort";S.index=1;return end
+   stop("Разгрузка: "..S.done.." • остатки в сумке");return
+  end
+  if S.badOpen[r.id] then S.bad[r.id..":"..row.e.prefab]=true;S.route=nil;return end
+  local yes=requestOpen(r,now)
+  if yes==false then S.badOpen[r.id]=true;S.bad[r.id..":"..row.e.prefab]=true;S.route=nil;return elseif not yes then return end
+  local c=r.e.replica.container
+  if not opened(r.e) or other(r.e) or (c.IsReadOnlyContainer and c:IsReadOnlyContainer()) then S.bad[r.id..":"..row.e.prefab]=true;S.route=nil;return end
+  if not matches(r.role,cat,r.kind) then S.bad[r.id..":"..row.e.prefab]=true;S.route=nil;return end
+  local room=capacity(c,row.e);count=math.min(count,room,stack(row.e),math.max(1,maxstack(row.e)))
+  if stage and stage.mergeOnly then
+   local merge=0
+   for _,v in pairs(c:GetItems() or {}) do
+    local st=v.replica and v.replica.stackable
+    if v.prefab==row.e.prefab and st and st.CanStackWith and st:CanStackWith(row.e) then merge=merge+math.max(0,st:MaxSize()-st:StackSize()) end
+   end
+   count=math.min(count,merge)
+  end
+  if count<=0 then S.bad[r.id..":"..row.e.prefab]=true;S.route=nil;snapshot(r);return end
+  if not idle(p.components.playercontroller) then return end
+  S.depositCat=cat;S.route=r
+  moved(row.c,row.slot,row.e,r.e,count,"put",r,now)
+ end
+ local function sort(now)
+  if S.stage then deposit(now);return end
+  local r=S.work[S.index]
+  if not r then save();stop("Сортировка: "..S.done.." • пропусков "..S.skipped);return end
+  if not r.scanned or S.badOpen[r.id] then S.index=S.index+1;return end
+  local yes=requestOpen(r,now)
+  if yes==false then S.badOpen[r.id]=true;S.skipped=S.skipped+1;S.index=S.index+1;return elseif not yes then return end
+  snapshot(r)
+  local c=r.e.replica.container
+  for _,q in ipairs(r.items) do
+   if not q.protected then
+    local wrong=not matches(r.role,q.cat,r.kind)
+    local target=wrong and route(q.cat,q.n,r) or (not wrong and route(q.cat,q.n,r,true))
+    local e=c:GetItemInSlot(q.slot)
+    if target and valid(e) and e.prefab==q.n and not protected(e) then
+     local i=inventory()
+     local room=capacity(i,e,true)
+     if room<=0 then stop("Нужен свободный слот в сумке");return end
+     if not idle(p.components.playercontroller) then return end
+     local count=math.min(stack(e),room,math.max(1,maxstack(e)))
+     if not wrong then
+      local merge=0;for _,v in ipairs(target.items or {}) do if v.n==q.n then merge=merge+math.max(0,v.max-v.nstack) end end
+      count=math.min(count,merge)
+     end
+     if count<=0 then S.bad[target.id..":"..q.n]=true;return end
+     S.stage={n=q.n,cat=q.cat,source=r,left=0,mergeOnly=not wrong};S.route=target
+     if not moved(c,q.slot,e,p,count,"take",r,now) then S.stage=nil;S.route=nil end
+     return
+    elseif wrong then S.skipped=S.skipped+1 end
+   end
+  end
+  S.index=S.index+1;S.lastWork=now
+ end
+ local function scan(now)
+  local r=S.work[S.index]
+  if not r then
+   assign(S.work);save();S.phase="deposit";S.index=1;S.initial=true;notice("Схема готова • разгрузка");return
+  end
+  if S.badOpen[r.id] then S.index=S.index+1;return end
+  local yes=requestOpen(r,now)
+  if yes==false then S.badOpen[r.id]=true;S.skipped=S.skipped+1;S.index=S.index+1;return elseif not yes then return end
+  snapshot(r);S.lastWork=now;S.index=S.index+1;notice("Обследование: "..(S.index-1).."/"..#S.work)
+ end
+ start=function(mode)
+  if not S.loaded then notice("Загрузка настроек");return end
+  if not hud() or S.active then return end
+  if conflict() or danger() then notice("Останови другие действия");return end
+  if not idle(p.components.playercontroller) then notice("Освободи руки и остановись");return end
+  if not S.ax or #S.records==0 then setup();return end
+  local x,z=pos();if (x-S.ax)^2+(z-S.az)^2>12^2 then notice("Подойди к складу");return end
+  local work=findRecords()
+  if #work==0 then notice("Сундуки не найдены");return end
+  S.work=work;S.active=true;S.initial=mode=="sort";S.phase=S.initial and "scan" or "deposit";S.index=1;S.done=0;S.skipped=0;S.bad={};S.badOpen={};S.stage=nil;S.route=nil;S.pending=nil;S.lastWork=GetTime()
+  for _,r in ipairs(work) do r.scanned=false;r.items=nil;r.free=nil;r.counts=nil end
+  run:SetString("Стоп");notice(S.initial and "Обследование склада" or "Разгрузка")
+ end
+ setup=function()
+  if not S.loaded then notice("Загрузка настроек");return end
+  local x,z=pos();local list=nearby(x,z,12);local n=math.min(#list,24)
+  if n==0 then notice("Нет сундуков рядом");return end
+  popup("Настроить склад","Будут зарегистрированы ближайшие "..n.." контейнеров в радиусе 3 тайлов.\nПодтверди, что это твои или общие разрешённые сундуки.\nПервичная сортировка меняет их содержимое.",{
+   {"Подтвердить",function()
+    S.ax,S.az=x,z;S.records={}
+    for i=1,n do local r=list[i];if usable(r.e) then S.records[#S.records+1]={id=r.id,kind=r.kind,role=r.kind=="box" and "auto" or r.kind=="salt" and "raw" or "cold"} end end
+    save();run:SetString("Разгрузить");start("sort")
+   end}})
+ end
+ local function pickRole(r,page,index)
+  local list=r.kind=="cold" and {"cold","seed","raw","meal"} or r.kind=="salt" and {"raw"} or {"auto","wood","stone","plants","monster","craft","magic","gear","decor","other"}
+  local pages=math.ceil(#list/2);page=math.max(1,math.min(pages,page or 1))
+  local options={}
+  for j=(page-1)*2+1,math.min(#list,page*2) do local k=list[j];options[#options+1]={labels[k],function() r.role=k;r.locked=k~="auto";save();notice(labels[k]) end} end
+  if pages>1 then options[#options+1]={"Далее "..page.."/"..pages,function() pickRole(r,page%pages+1,index) end} end
+  popup("Назначение сундука",labels[r.role] or r.role,options)
+ end
+ local function addOpened()
+  if not S.ax then notice("Сначала настрой склад");return end
+  if #S.records>=24 then notice("Лимит: 24 сундука");return end
+  local inv=inventory()
+  for k,v in pairs(inv and inv:GetOpenContainers() or {}) do
+   local e=type(k)=="number" and v or k
+   if usable(e) and opened(e) then
+    local x,y,z=e.Transform:GetWorldPosition()
+    if (x-S.ax)^2+(z-S.az)^2<=144 then
+     local id=key(e);local exists=false;for _,r in ipairs(S.records) do if r.id==id then exists=true end end
+     if not exists then
+      local kind=types[e.prefab];local r={id=id,kind=kind,role=kind=="box" and "auto" or kind=="salt" and "raw" or "cold",e=e}
+      if not busy(e.replica.container) then snapshot(r);assign({r}) end
+      S.records[#S.records+1]=r;save();notice("Добавлен: "..name(e.prefab));return
+     end
+    end
+   end
+  end
+  notice("Открой новый сундук склада")
+ end
+ local function listRoles(index)
+  index=index or 1;local r=S.records[index]
+  if not r then popup("Сундуки","Склад пока не настроен.",{});return end
+  popup("Сундук "..index.."/"..#S.records,(labels[r.role] or r.role).."\n"..r.id.."\nРасположение сохранено в схеме.",{
+   {"Следующий",function() listRoles(index%#S.records+1) end},
+   {"Показать",function() showMarks(r.id) end},
+   {"Действия",function() popup("Сундук "..index,labels[r.role] or r.role,{{"Назначение",function() pickRole(r,1,index) end},{"Исключить",function() table.remove(S.records,index);save();notice("Сундук исключён") end}}) end}})
+ end
+ local function settings()
+  if not S.loaded then notice("Загрузка настроек");return end
+  popup("Настройки склада","Авто при возврате: "..(S.auto and "вкл." or "выкл.").."\nЗапас в сумке: "..(S.keep and "сохранять" or "не сохранять").."\nЭкипировка остаётся в сумке. Без запаса разрешено складывать и прочее.",{
+   {S.auto and "Авто выкл." or "Авто вкл.",function() S.auto=not S.auto;S.away=false;S.autoWait=nil;save();notice(S.auto and "Авто при возврате" or "Авто выключено") end},
+   {S.keep and "Без запаса" or "Беречь запас",function() S.keep=not S.keep;save();notice(S.keep and "Запас сохранён" or "Без запаса") end},
+   {"Сундуки",function() popup("Сундуки","Назначение или добавление открытого контейнера.",{{"Список",function() listRoles(1) end},{"Добавить открытый",addOpened},{"Показать метки",function() showMarks(nil) end}}) end}})
+ end
+ menu=function()
+  if S.active then stop("Остановлено");return end
+  popup("Умный склад",#S.records.." сундуков • "..(S.auto and "авто вкл." or "авто выкл.").."\nПервый раз настрой склад. После фарма нажми «Разгрузить».\nСортировка не трогает экипировку и не выбрасывает вещи.",{
+   {"Настроить",setup},{"Пересортировать",function() start("sort") end},{"Настройки",settings}})
+ end
+ rawset(_G,"MQ200_STORE",function() if live() then menu() end end)
+ rawset(_G,"MQ202_STORE_SETUP",function() if hud() and not S.active then setup() end end)
+ rawset(_G,"MQ202_STORE_RUN",function() if hud() then if S.active then stop("Остановлено") elseif #S.records==0 then setup() else start("deposit") end end end)
+ local nextctx=0;local lastMove=0
+ S.task=p:DoPeriodicTask(.18,function()
+  if not live() then S.close();return end
+  local ok,e=pcall(function()
+   local now=GetTime();local x,z=pos()
+   updateMarks(now)
+   local distance=S.ax and (x-S.ax)^2+(z-S.az)^2 or math.huge
+   if now>=nextctx then
+    nextctx=now+.65;if not S.active then run:SetString(#S.records==0 and "Настроить" or "Разгрузить") end;local near=#nearby(x,z,7)>0
+    w._mq4present=near or S.active or distance<=12^2
+    if (hud() and w._mq4present) or rawget(_G,"MW_BP_SCREEN") then w:Show() else w:Hide() end
+    if S.auto and S.loaded and S.ax and not S.active then
+     if distance>22^2 then S.away=true;S.autoWait=nil
+     elseif S.away and distance<=8^2 and hud() and not conflict() and not danger() and idle(p.components.playercontroller) then
+      S.autoWait=S.autoWait or now
+      if now-S.autoWait>=2 then S.away=false;S.autoWait=nil;start("deposit") end
+     else S.autoWait=nil end
+    end
+   end
+   if not S.active then return end
+   local pc=p.components.playercontroller
+   if not hud() or conflict() or danger() or distance>15^2 or (pc and (pc.directwalking or pc.dragwalking)) or (inventory() and inventory():GetActiveItem()) then stop("Остановлено • управление игроком");return end
+   if S.pending then pending(now);return end
+   if now-S.lastWork>45 then stop("Нет действий • остановлено");return end
+   if not idle(pc) then return end
+   if S.phase=="scan" then scan(now) elseif S.phase=="sort" then sort(now) else deposit(now) end
+  end)
+  if not ok then log(tostring(e));stop("Ошибка • журнал") end
+ end,0)
+ w._mq4present=false;w:Hide()
+end
