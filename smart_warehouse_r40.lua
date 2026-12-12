@@ -49,14 +49,14 @@ local function assign(records)
  local coldroles={"raw","meal","seed"};local used={}
  for _,r in ipairs(cold) do if r.role~="cold" and r.role then used[r.role]=true end end
  if #cold>=3 then
-  for _,r in ipairs(cold) do if r.role=="cold" or not r.role then
+  for _,r in ipairs(cold) do if not r.locked and (r.role=="cold" or not r.role) then
    local best,score
    for _,k in ipairs(coldroles) do if not used[k] then local n=(r.counts and r.counts[k]) or 0;if not score or n>score then best,score=k,n end end end
    if best then r.role=best;used[best]=true end
   end end
  elseif #cold==2 then
   local first=cold[1];local second=cold[2]
-  if first.role=="cold" and second.role=="cold" then
+  if first.role=="cold" and second.role=="cold" and not first.locked and not second.locked then
    local a=(first.counts and first.counts.seed) or 0;local b=(second.counts and second.counts.seed) or 0
    if a>=b then first.role="seed" else second.role="seed" end
   end
@@ -68,7 +68,7 @@ local function assign(records)
    local best,score
    for _,k in ipairs(roles) do
     local n=(r.counts and r.counts[k]) or 0
-    local weight=n*100+(claimed[k] and 0 or 10)
+    local weight=n*100+(claimed[k] and 0 or 10000)
     if n>0 and (not score or weight>score) then best,score=k,weight end
    end
    r.role=best or "auto";if best then claimed[best]=true end
@@ -175,7 +175,7 @@ return function(on)
  local function save()
   if not storekey or not S.loaded or not S.ax then return end
   local out={string.format("%.3f|%.3f|%s|%s",S.ax,S.az,S.keep and "1" or "0",S.auto and "1" or "0")}
-  for _,r in ipairs(S.records) do out[#out+1]=r.id.."|"..r.kind.."|"..(r.role or "auto") end
+  for _,r in ipairs(S.records) do out[#out+1]=r.id.."|"..r.kind.."|"..(r.role or "auto").."|"..(r.locked and "1" or "0") end
   TheSim:SetPersistentString(storekey,table.concat(out,"\n"),false,function(ok) if ok==false and live() then log("Не удалось сохранить схему") end end)
  end
  if storekey then
@@ -186,9 +186,10 @@ return function(on)
     if tonumber(x) and tonumber(z) then
      S.ax,S.az=tonumber(x),tonumber(z);S.keep=keep=="1";S.auto=auto=="1"
      local seen={}
-     for row in data:gmatch("[^\n]+") do local id,kind,role=row:match("^([^|]+)|([%w]+)|([%w]+)$")
+     for row in data:gmatch("[^\n]+") do local id,kind,role,locked=row:match("^([^|]+)|([%w]+)|([%w]+)|([01])$")
+      if not id then id,kind,role=row:match("^([^|]+)|([%w]+)|([%w]+)$") end
       if id and (kind=="box" or kind=="cold" or kind=="salt") and labels[role] and not seen[id] and #S.records<24 then
-       seen[id]=true;S.records[#S.records+1]={id=id,kind=kind,role=role}
+       seen[id]=true;S.records[#S.records+1]={id=id,kind=kind,role=role,locked=locked=="1"}
       end
      end
     end
@@ -213,6 +214,39 @@ return function(on)
    end;t:SetString(s)
   end
   return t
+ end
+ local marks={};local markroot;local untilMarks=0;local markedId
+ local shortlabels={wood="Дерево",stone="Камень / руда",plants="Растения",monster="Добыча",craft="Крафт",magic="Магия",gear="Экипировка",decor="Строительство",other="Прочее",cold="Еда / семена",raw="Сырые продукты",meal="Готовая еда",seed="Семена",auto="Свободно"}
+ local function clearMarks()
+  for id,m in pairs(marks) do if m and m.inst and m.inst:IsValid() then m:Kill() end;marks[id]=nil end
+ end
+ local function showMarks(id)
+  if not p.HUD.controls then log("Метки недоступны");return end
+  markedId=id;untilMarks=GetTime()+12
+ end
+ local function updateMarks(now)
+  if now>=untilMarks or not hud() or S.active then if next(marks) then clearMarks() end;return end
+  local controls=p.HUD.controls
+  if not controls or not controls.GetWorldPosition or not controls.GetScale or not TheSim.GetScreenPos or not TheSim.GetScreenSize then return end
+  local origin=controls:GetWorldPosition();local scale=controls:GetScale();local sw,sh=TheSim:GetScreenSize()
+  if not origin or not scale or not scale.x or not scale.y or scale.x==0 or scale.y==0 then return end
+  if not markroot then markroot=controls:AddChild(W("WarehouseLabels"));markroot:SetPosition(0,0,0);markroot:SetClickable(false) end
+  local shown={}
+  for _,r in ipairs(findRecords()) do
+   if (not markedId or markedId==r.id) and p:GetDistanceSqToInst(r.e)<=144 then
+    local x,y,z=r.e.Transform:GetWorldPosition();local sx,sy=TheSim:GetScreenPos(x,y+2,z)
+    if type(sx)=="number" and type(sy)=="number" and sx>60 and sy>30 and sx<sw-60 and sy<sh-35 then
+     local m=marks[r.id]
+     if not m then
+      m=markroot:AddChild(W("StorageLabel"));m:SetClickable(false)
+      local bg=m:AddChild(I("images/global.xml","square.tex"));bg:ScaleToSize(170,32);bg:SetTint(.08,.06,.10,.9);bg:SetClickable(false)
+      m.label=txt(m,0,0,23,"",162);marks[r.id]=m
+     end
+     m.label:SetString(shortlabels[r.role] or r.role);m:SetPosition((sx-origin.x)/scale.x,(sy-origin.y)/scale.y,0);m:Show();shown[r.id]=true
+    end
+   end
+  end
+  for id,m in pairs(marks) do if not shown[id] then m:Hide() end end
  end
  local status=txt(w,0,-38,22,"Склад",264)
  local title=txt(w,0,40,25,"Умный склад",264)
@@ -272,7 +306,8 @@ return function(on)
  end
  S.close=function()
   if S.task then S.task:Cancel();S.task=nil end
-  S.active=false;S.pending=nil
+  S.active=false;S.pending=nil;clearMarks()
+  if markroot and markroot.inst and markroot.inst:IsValid() then markroot:Kill() end
   if root and root.inst and root.inst:IsValid() then root:Kill() end
  end
  local function snapshot(r)
@@ -447,7 +482,7 @@ return function(on)
   local list=r.kind=="cold" and {"cold","seed","raw","meal"} or r.kind=="salt" and {"raw"} or {"auto","wood","stone","plants","monster","craft","magic","gear","decor","other"}
   local pages=math.ceil(#list/2);page=math.max(1,math.min(pages,page or 1))
   local options={}
-  for j=(page-1)*2+1,math.min(#list,page*2) do local k=list[j];options[#options+1]={labels[k],function() r.role=k;save();notice(labels[k]) end} end
+  for j=(page-1)*2+1,math.min(#list,page*2) do local k=list[j];options[#options+1]={labels[k],function() r.role=k;r.locked=k~="auto";save();notice(labels[k]) end} end
   if pages>1 then options[#options+1]={"Далее "..page.."/"..pages,function() pickRole(r,page%pages+1,index) end} end
   popup("Назначение сундука",labels[r.role] or r.role,options)
  end
@@ -476,15 +511,15 @@ return function(on)
   if not r then popup("Сундуки","Склад пока не настроен.",{});return end
   popup("Сундук "..index.."/"..#S.records,(labels[r.role] or r.role).."\n"..r.id.."\nРасположение сохранено в схеме.",{
    {"Следующий",function() listRoles(index%#S.records+1) end},
-   {"Назначение",function() pickRole(r,1,index) end},
-   {"Исключить",function() table.remove(S.records,index);save();notice("Сундук исключён") end}})
+   {"Показать",function() showMarks(r.id) end},
+   {"Действия",function() popup("Сундук "..index,labels[r.role] or r.role,{{"Назначение",function() pickRole(r,1,index) end},{"Исключить",function() table.remove(S.records,index);save();notice("Сундук исключён") end}}) end}})
  end
  local function settings()
   if not S.loaded then notice("Загрузка настроек");return end
   popup("Настройки склада","Авто при возврате: "..(S.auto and "вкл." or "выкл.").."\nЗапас в сумке: "..(S.keep and "сохранять" or "не сохранять").."\nЭкипировка остаётся в сумке. Без запаса разрешено складывать и прочее.",{
    {S.auto and "Авто выкл." or "Авто вкл.",function() S.auto=not S.auto;S.away=false;S.autoWait=nil;save();notice(S.auto and "Авто при возврате" or "Авто выключено") end},
    {S.keep and "Без запаса" or "Беречь запас",function() S.keep=not S.keep;save();notice(S.keep and "Запас сохранён" or "Без запаса") end},
-   {"Сундуки",function() popup("Сундуки","Назначение или добавление открытого контейнера.",{{"Список",function() listRoles(1) end},{"Добавить открытый",addOpened}}) end}})
+   {"Сундуки",function() popup("Сундуки","Назначение или добавление открытого контейнера.",{{"Список",function() listRoles(1) end},{"Добавить открытый",addOpened},{"Показать метки",function() showMarks(nil) end}}) end}})
  end
  menu=function()
   if S.active then stop("Остановлено");return end
@@ -497,6 +532,7 @@ return function(on)
   if not live() then S.close();return end
   local ok,e=pcall(function()
    local now=GetTime();local x,z=pos()
+   updateMarks(now)
    local distance=S.ax and (x-S.ax)^2+(z-S.az)^2 or math.huge
    if now>=nextctx then
     nextctx=now+.65;local near=#nearby(x,z,7)>0
