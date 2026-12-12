@@ -442,7 +442,7 @@ return function(on)
  local panel=p.HUD:AddChild(W("KitchenOptions"));S.panel=panel
  panel:SetHAnchor(ANCHOR_MIDDLE);panel:SetVAnchor(ANCHOR_MIDDLE);panel:SetPosition(0,48,0);panel:SetScaleMode(SCALEMODE_PROPORTIONAL);panel:Hide()
  -- One compact three-row recipe browser, no full-screen blocker.
- rect(panel,0,-12,600,420,.10,.065,.13,.98);rect(panel,0,196,600,3,.84,.57,.72,1)
+ rect(panel,0,-22,600,450,.10,.065,.13,.98);rect(panel,0,201,600,3,.84,.57,.72,1)
  rect(panel,-151,8,278,194,.20,.13,.22,.92);rect(panel,148,3,294,194,.20,.13,.22,.92)
  local heroButton,heroText
   heroButton,heroText=button(panel,-184,163,190,42,"Мой герой",function() S.heroOnly=not S.heroOnly;heroText:SetString(S.heroOnly and "Мой герой" or "Все блюда");S.order=nil;S.selected=nil;S.choice=nil;S.page=1;if S.refresh then S.refresh() end end)
@@ -454,7 +454,7 @@ return function(on)
  local ingredients2=txt(panel,148,-25,18,"",288)
  local stats=txt(panel,148,-49,19,"",288)
  local quantity=txt(panel,148,-74,22,"Порций: 1",288)
- local status=txt(panel,0,-204,22,"",582)
+ local status=txt(panel,0,-221,22,"",582)
  local refresh,select,open,start,schedule,guideOpen,guideClose
  local function say(s)
   mainstatus:SetString(S.options and "Выбор блюда" or s);status:SetString(s)
@@ -488,7 +488,7 @@ return function(on)
  end
  button(panel,28,-109,53,42,"−5",function() changeqty(-5) end)
  button(panel,88,-109,53,42,"−1",function() changeqty(-1) end)
- button(panel,148,-109,62,42,"MAX",function() changeqty(0,true) end)
+ button(panel,148,-109,62,42,"Макс.",function() changeqty(0,true) end)
  button(panel,208,-109,53,42,"+1",function() changeqty(1) end)
  button(panel,268,-109,53,42,"+5",function() changeqty(5) end)
  local nextpreview=0;local previewpots=0
@@ -499,8 +499,8 @@ return function(on)
   local q=button(panel,-247+(j-1)*95,-163,88,44,tostring(n),function() S.limit=count;nextpreview=0;refresh() end)
   potButtons[n]=q
  end
- local gobutton,go=button(panel,148,-163,284,44,"Готовить",function() if S.choice or S.found[S.selected] then start() else say("Сначала выбери доступное блюдо") end end)
- local potinfo=txt(panel,148,-135,20,"Казаны: —",290)
+ local gobutton,go=button(panel,148,-182,284,44,"Готовить",function() if S.choice or S.found[S.selected] then start() else say("Сначала выбери доступное блюдо") end end)
+ local potinfo=txt(panel,148,-145,20,"Казаны: —",290)
  local function sortval(a) return S.sort=="qty" and a.qty or (tonumber(a.r[S.sort]) or 0) end
  refresh=function()
   if not S.options then return end
@@ -529,7 +529,7 @@ return function(on)
    empty1:Show();empty2:Show();empty3:Show()
   else empty1:Hide();empty2:Hide();empty3:Hide() end
   local x=(S.choice or S.found[S.selected])
-  if not x then selectname:SetString("Выбери блюдо");setart("cookpot");ingredients:SetString("");ingredients2:SetString("");stats:SetString("");quantity:SetString("Порций: —");potinfo:SetString("");go:SetString("Готовить");gobutton.image:SetTint(.27,.20,.27,1);return end
+  if not x then selectname:SetString("Выбери блюдо");setart("cookpot");ingredients:SetString("");ingredients2:SetString("");stats:SetString("");quantity:SetString("Порций: —");potinfo:SetString("Казаны: "..S.limit);go:SetString("Готовить");gobutton.image:SetTint(.27,.20,.27,1);return end
   gobutton.image:SetTint(.30,.43,.35,1)
   S.qty=math.max(1,math.min(40,x.qty,S.qty))
   selectname:SetString(name(x.name));setart(x.name)
@@ -547,7 +547,7 @@ return function(on)
   if S.active then say("Сначала останови готовку");return end
   if guideClose then guideClose() end
   local f=p._mq7;if f and f.farmoptions then say("Закрой панель огорода");return end
-  S.stockCount=0;S.stockKinds=0;S.options=true;mainstatus:SetString("Выбор блюда");status:SetString("");panel:Show();fitPanel(panel,600,420,12);S.nextstock=0;S.nextview=0;S.infomsg=nil;S.sig=nil;S.job=nil;S.found={};S.selected=nil;S.choice=nil;S.order=nil;S.page=1;nextpreview=0;refresh();if schedule then schedule() end
+  S.stockCount=0;S.stockKinds=0;S.options=true;mainstatus:SetString("Выбор блюда");status:SetString("");panel:Show();fitPanel(panel,600,450,0);S.nextstock=0;S.nextview=0;S.infomsg=nil;S.sig=nil;S.job=nil;S.found={};S.selected=nil;S.choice=nil;S.order=nil;S.page=1;nextpreview=0;refresh();if schedule then schedule() end
  end
  -- Recipe book opens only while the player has a real pot container open.
  local guide=p.HUD:AddChild(W("KitchenRecipeGuide"));S.guidePanel=guide
@@ -680,7 +680,7 @@ return function(on)
    if metric~="" then local av,bv=tonumber(a.r[metric]) or -999,tonumber(b.r[metric]) or -999;if av~=bv then return av>bv end end
    return name(a.n)<name(b.n)
   end)
-  gRows=rows;local pages=math.max(1,math.ceil(#rows/4));gPage=math.max(1,math.min(pages,gPage))
+  local prior=gSelected and gSelected.n;gRows=rows;local pages=math.max(1,math.ceil(#rows/4));gPage=math.max(1,math.min(pages,gPage))
   gp:SetString(gPage.."/"..pages);caption:SetString(#rows.." рецептов • "..(STRINGS.NAMES[p.prefab:upper()] or p.prefab))
   for j,c in ipairs(gCards) do
    local row=rows[(gPage-1)*4+j]
@@ -689,7 +689,9 @@ return function(on)
     local ok=rowDiet(row);c.sub:SetString((row.exclusive and "Варли • " or "")..(ok and "Подходит" or "Не подходит"))
    else c.q:Hide() end
   end
-  local first=rows[(gPage-1)*4+1];if first then gSelect(first) else gSelected=nil;variantText:SetString("Нет примера");dish:SetString("Нет подходящих блюд");dishicon("cookpot");for _,q in ipairs({values,special,diettext,ingredientText,origin1,origin2}) do q:SetString("") end;for _,v in ipairs(ingButtons) do v.q:Hide() end end
+  local first=rows[(gPage-1)*4+1]
+  if prior then for j=(gPage-1)*4+1,math.min(#rows,gPage*4) do if rows[j].n==prior then first=rows[j];break end end end
+  if first then gSelect(first) else gSelected=nil;variantText:SetString("Нет примера");dish:SetString("Нет подходящих блюд");dishicon("cookpot");for _,q in ipairs({values,special,diettext,ingredientText,origin1,origin2}) do q:SetString("") end;for _,v in ipairs(ingButtons) do v.q:Hide() end end
  end
  guideOpen=function()
   if S.guideOpen then guideClose();return end
@@ -987,7 +989,7 @@ return function(on)
    if S.contextTask then S.contextTask:Cancel();S.contextTask=nil end;return
   end
   local sw,sh=TheSim:GetScreenSize()
-   if sw~=lastSW or sh~=lastSH then lastSW,lastSH=sw,sh;if S.options then fitPanel(panel,600,420,12) end;if S.guideOpen then fitPanel(guide,640,420,40) end end
+   if sw~=lastSW or sh~=lastSH then lastSW,lastSH=sw,sh;if S.options then fitPanel(panel,600,450,0) end;if S.guideOpen then fitPanel(guide,640,420,40) end end
    local near=false;local best,dist
    if not p:HasTag("playerghost") then
    local x,y,z=p.Transform:GetWorldPosition()
