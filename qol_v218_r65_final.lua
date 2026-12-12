@@ -2528,7 +2528,7 @@ local function launch()
     local player=ThePlayer
     local previous=rawget(_G,"MW_BP_SCREEN")
     if previous and (not previous.inst or not previous.inst:IsValid()) then rawset(_G,"MW_BP_SCREEN",nil);rawset(_G,"MQ52_EDIT_TARGET",nil) end
-    if not player or not player.HUD or rawget(_G,"MW_BP_SCREEN") or rawget(_G,"MQ4_BOOT_TOKEN") or rawget(_G,"MQ64_MACRO_LOCK") then return end
+    if not player or not player.HUD or rawget(_G,"MW_BP_SCREEN") or rawget(_G,"MQ4_HUD_SAVING") or rawget(_G,"MQ4_BOOT_TOKEN") or rawget(_G,"MQ64_MACRO_LOCK") then return end
     local names={store="_mq4store",kitchen="_mq4kitchen",recipes="_mq4recipeguide",batch="_mq4kitchenpanel",farm="_mq4farmfarm",crop="_mq4farmcrop",mount="_mq4mountstats",boss="_bHUD"}
     rawset(_G,"MQ202_EDIT_TARGET",names[key] or key)
     local cache=rawget(_G,"MQ4_MODULE_CACHE")
@@ -2594,7 +2594,7 @@ local modules={
  {"mq187_farm","8e963f5ee1a022eda393f2c015dbbc71263df292/farm_warly_r57.lua"},
  {"mq187_plant","13ad8ab4912f8b267084c636ac64361ba1f23306/farm_plant_smart_r57.lua"},
  {"mq187_kitchen","8f8aa7cd88ac3d90ff934e6e39a32c0d1ec9b6d4/smart_kitchen_r57.lua"},
- {"mq187_mover","cb92a015e4647a6ca1e68ff2aa0d5ae0a81222ff/btnplacer_r65.lua"},
+ {"mq187_mover","f582f6585cdf7bbd8d828b857cf12ade8a95e8dd/btnplacer_r65.lua"},
  {"mq64_native_menu","4097fb49d7f98b85c485eff8b9e6f7521a933489/native_menu_r64.lua"},
   {"mq187_menu","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/c7607434e83bcad1b2d4f6aade5b5b35ff132fd9/commandscreen.lua"},
  {"mq191_catalog","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/c7607434e83bcad1b2d4f6aade5b5b35ff132fd9/contents.json"},
@@ -2672,6 +2672,7 @@ local function loadLayout()
      silenceLegacy(bootplayer);migrateLegacyMacros(bootplayer,function()
       if not still() then return end
       if token.watch then token.watch:Cancel();token.watch=nil end;rawset(_G,"MQ4_BOOT_TOKEN",nil);launch()
+      local restore=rawget(_G,"MW_ApplyPos");if restore then pcall(restore) end
      end,still)
     end);if not ok then abort("Ошибка запуска: "..tostring(e)) end
    end)
