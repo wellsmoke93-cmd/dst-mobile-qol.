@@ -179,7 +179,7 @@ end
 function Editor:Refresh()
  local e=self:Current()
  self.title.write(e and (self.index.."/"..#self.items.."  "..e.name) or "Нет элементов HUD")
- self.modeBtn.write(self.mode=="item" and "Двигать окно" or "Двигать HUD")
+ self.modeBtn.write(self.mode=="item" and "Режим: HUD" or "Режим: окно")
  if self.mode=="item" and e then
   local d=self.dirty[e.key];local m=d and d.m or e.widget.MW_mult or (get("MW_BP_SCALE") or {})[e.key] or 1
   local a=d and d.a or e.widget.MW_alpha or (get("MW_BP_ALPHA") or {})[e.key] or 1
@@ -203,10 +203,11 @@ function Editor:WindowChanged()
  self.dirty[WINDOW]={x=q.x,y=q.y,m=self.windowSize,a=self.windowAlpha};self:Changed()
 end
 function Editor:MoveWindow(x,y)
- if not self.map or not finite(x) or not finite(y) then return end
+ if self.saving or not self.map or not finite(x) or not finite(y) then return end
  x,y=bounds(self.map,x,y,self.hx,self.hy,self.W,self.H);self.root:SetPosition(x,y,0);self:WindowChanged()
 end
 function Editor:Center()
+ if self.saving then return end
  if not self.map then self:Fit() end
  if self.map then self:MoveWindow((self.W/2-self.map.cx)/self.map.dx,(self.H/2-self.map.cy)/self.map.dy) end
 end
@@ -450,7 +451,7 @@ function Editor:OnDestroy()
  Editor._base.OnDestroy(self)
 end
 local p=ThePlayer
-if not p or not p.HUD or TheFrontEnd:GetActiveScreen()~=p.HUD or valid(get("MW_BP_SCREEN")) then return end
+if not p or not p.HUD or TheFrontEnd:GetActiveScreen()~=p.HUD or valid(get("MW_BP_SCREEN")) or get("MQ4_HUD_SAVING") then return end
 local e
 local ok,why=pcall(function()
  e=Editor(p);rawset(_G,"MW_BP_SCREEN",e)
