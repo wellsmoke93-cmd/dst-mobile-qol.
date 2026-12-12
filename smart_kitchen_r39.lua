@@ -342,6 +342,12 @@ return function(on)
  local function isopen(e)
   return available(e) and e.replica and e.replica.container and e.replica.container:IsOpenedBy(p)
  end
+ -- Server component can report other openers. Remote replicas cannot reliably
+ -- see another player's open list, so do not claim this is known on guests.
+ local function occupiedByOther(e)
+  local c=e and e.components and e.components.container
+  return c and c.IsOpenedByOthers and c:IsOpenedByOthers(p) or false
+ end
  local function anyOpenedPot()
   local i=inv();if not i then return end
   local best,dist
@@ -353,7 +359,7 @@ return function(on)
  local function openedpot()
   local best,d;local i=inv();if not i then return nil end
   for key,value in pairs(i:GetOpenContainers() or {}) do local e=type(key)=="number" and value or key
-   if e and pots[e.prefab] and isopen(e) and e.replica.container:IsEmpty() and not e.replica.container:IsBusy() and (not e.replica.container.IsReadOnlyContainer or not e.replica.container:IsReadOnlyContainer()) then
+   if e and pots[e.prefab] and not occupiedByOther(e) and isopen(e) and e.replica.container:IsEmpty() and not e.replica.container:IsBusy() and (not e.replica.container.IsReadOnlyContainer or not e.replica.container:IsReadOnlyContainer()) then
     local x=p:GetDistanceSqToInst(e);if not d or x<d then best,d=e,x end
    end
   end
@@ -370,7 +376,7 @@ return function(on)
   if usable(e) and available(e) then
    local c=e.replica.container
    if c:CanBeOpened() and not e:HasTag("donecooking") and c:GetNumSlots()==4 and not c:AcceptsStacks() and (not c.IsReadOnlyContainer or not c:IsReadOnlyContainer()) then
-    if (not c.IsOpened or not c:IsOpened() or c:IsOpenedBy(p)) and (not c:IsOpenedBy(p) or (not c:IsBusy() and c:IsEmpty())) then return e end
+    if not occupiedByOther(e) and (not c:IsOpenedBy(p) or (not c:IsBusy() and c:IsEmpty())) then return e end
    end
   end
  end
@@ -383,7 +389,7 @@ return function(on)
    local c=e.replica.container
    if c:GetNumSlots()~=4 or c:AcceptsStacks() or (c.IsReadOnlyContainer and c:IsReadOnlyContainer()) or not c:CanBeOpened() or e:HasTag("donecooking") then return end
    if c:IsOpenedBy(p) and (c:IsBusy() or not c:IsEmpty()) then return end
-   if c.IsOpened and c:IsOpened() and not c:IsOpenedBy(p) then return end
+   if occupiedByOther(e) then return end
    if recipe then
     local hit=outcome(e.prefab,recipeorder(e.prefab),recipe.list)
     if not hit or hit.n~=recipe.name then return end
@@ -798,6 +804,7 @@ return function(on)
   if not q then return false end
   local j=q.job;local e=j.e;local c=usable(e) and e.replica.container
   if not c then stop("Казан недоступен • проверь блюда");return true end
+  if occupiedByOther(e) then stop("Казан открыт другим игроком");return true end
   local yes=false
   if q.kind=="move" then
    if not isopen(e) then stop("Казан закрыт • проверь продукты");return true end
@@ -809,7 +816,7 @@ return function(on)
    if yes then j.loaded=q.expected
    elseif not equal(cur,j.loaded) then stop("Содержимое казана изменилось");return true end
   elseif q.kind=="cook" then
-   yes=e:HasTag("donecooking") or (not c:CanBeOpened() and not (c.IsOpened and c:IsOpened() and not c:IsOpenedBy(p)))
+   yes=e:HasTag("donecooking") or (not c:CanBeOpened() and not occupiedByOther(e))
    if yes then
     j.phase="cooking";j.used=true;j.deadline=now+math.max(180,(S.recipe.r.cooktime or 1)*120)
     S.started=S.started+1;S.focus=nil
@@ -891,6 +898,10 @@ return function(on)
    return
   end
   local e=j.e;local c=e.replica.container
+  if occupiedByOther(e) then
+   if j.phase=="ready" or next(j.loaded) then stop("Казан открыт другим игроком") else j.phase="skip";S.focus=nil end
+   return
+  end
   if j.phase=="ready" then
    if not canReceive(i,S.recipe.name) then waiting(now,"освободи сумку");return end
     S.waitReason=nil;S.waitSince=nil
@@ -901,7 +912,7 @@ return function(on)
   if S.started>=S.target then return end
   S.focus=j
   if not isopen(e) then
-   if (c.IsOpened and c:IsOpened() and not c:IsOpenedBy(p)) or not c:CanBeOpened() or e:HasTag("donecooking") then
+   if occupiedByOther(e) or not c:CanBeOpened() or e:HasTag("donecooking") then
     if next(j.loaded) then stop("Казан занят • проверь продукты") else j.phase="skip";S.focus=nil end;return
    end
    if scene(pc,e,ACTIONS.RUMMAGE) then S.pending={job=j,kind="open",deadline=approachdeadline(e,now)};progress("иду к казану")
