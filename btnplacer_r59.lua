@@ -990,14 +990,18 @@ local BP = Class(Screen, function(self)
         if ok then self:MarkDirty(item);updateTracers(self);if not self.fingerMode then self.posText:SetString("Позиция изменена • Сохранить") end end
         return ok
     end
-    local function beginDrag(id,x,y)
+    local function beginDrag(id,x,y,forceWindow)
         if id==nil or TheFrontEnd:GetActiveScreen()~=self or not coord(x) or not coord(y) then return end
         if self.dragState[id] then return end
-        if next(self.dragState) then
-            -- Some ports emit both an emulated mouse press and native touch for one finger.
-            local d=self.dragState.mouse
-            if id~="mouse" and id~="tap" and d and math.abs(x-(d.lastX or d.x or x))<=24 and math.abs(y-(d.lastY or d.y or y))<=24 then
-                self.dragState.mouse=nil;self.dragState[id]=d;d.mouseObserved=nil;d.at=GetTime()
+        local first,d=next(self.dragState)
+        if d then
+            -- One gesture, even when the port reports both touch and emulated mouse.
+            if (id=="mouse" or first=="mouse" or self.dragState.mouse==d) and
+                math.abs(x-(d.lastX or d.x))<=36 and math.abs(y-(d.lastY or d.y))<=36 then
+                if id=="mouse" or not d.nativeId or d.nativeId==id then
+                    self.dragState[id]=d
+                    if id~="mouse" then d.nativeId=id end
+                end
             end
             return
         end
@@ -1011,9 +1015,9 @@ local BP = Class(Screen, function(self)
             if not over then moveWindow(pos.x+(x-q.x)/bx,pos.y+(y-q.y)/by);pos=self.root:GetPosition() end
             self.dragState[id]={kind="window",x=x,y=y,rx=pos.x,ry=pos.y,bx=bx,by=by,at=GetTime(),mode=true};return
         end
-        if not self.fingerMode and q and sc and sc.x>0 and sc.y>0 then
+        if not self.fingerMode and q and pos and sc and math.abs(sc.x)>.001 and math.abs(sc.y)>.001 then
             local lx,ly=(x-q.x)/sc.x,(y-q.y)/sc.y
-            if lx>=-245 and lx<=77 and math.abs(ly-139)<=27 then
+            if forceWindow or (lx>=-245 and lx<=77 and math.abs(ly-139)<=27) then
                 self.dragState[id]={kind="window",x=x,y=y,rx=pos.x,ry=pos.y,bx=self.baseX or 1,by=self.baseY or 1,at=GetTime(),mode=false}
                 return
             end
@@ -1031,18 +1035,22 @@ local BP = Class(Screen, function(self)
     local function drag(id,x,y)
         local d=self.dragState[id]
         if not d or (self.saving and d.kind~="window") or TheFrontEnd:GetActiveScreen()~=self or not coord(x) or not coord(y) then return end
+        local now=GetTime()
+        if id=="mouse" and d.nativeAt and now-d.nativeAt<.12 then return end
+        if id~="mouse" then d.nativeId=id;d.nativeAt=now end
+        d.at=now
         if d.lastX==x and d.lastY==y then return end
-        d.at=GetTime();d.lastX,d.lastY=x,y
+        d.lastX,d.lastY=x,y
         if d.kind=="window" then
             if math.abs(x-d.x)+math.abs(y-d.y)>5 then d.moved=true end
             if d.mode or d.moved then moveWindow(d.rx+(x-d.x)/d.bx,d.ry+(y-d.y)/d.by) end
-        elseif not moveItem(d,x,y) then self.dragState[id]=nil end
+        elseif not moveItem(d,x,y) then self.clearDrag() end
     end
     local function endDrag(id,x,y)
         if id==nil then self.clearDrag();return end
         if self.dragState[id] then
             if coord(x) and coord(y) then drag(id,x,y) end
-            local d=self.dragState[id];self.dragState[id]=nil
+            local d=self.dragState[id];self.clearDrag()
             if d and d.kind=="window" then self.lastWindowEnd=GetTime() end
             if d and d.kind=="window" and not d.mode and not d.moved and not self.saving then self.toggleFinger("window");return end
             if not self.fingerMode then self:Update() end
@@ -1069,7 +1077,7 @@ local BP = Class(Screen, function(self)
         if self.dragState.mouse and not down then endDrag("mouse",x,y);return true end
         if next(self.dragState) then return true end
         if self.fingerMode and inside(self.fingerBar,x,y,268,55) then return false end
-        if down then beginDrag("mouse",x,y);return self.dragState.mouse~=nil or self.fingerMode~=false and self.fingerMode~=nil end
+        if down then beginDrag("mouse",x,y,self.dragHandle and self.dragHandle.focus and not self.fingerMode);return self.dragState.mouse~=nil or self.fingerMode~=false and self.fingerMode~=nil end
         return self.fingerMode~=false and self.fingerMode~=nil
     end
     local oldPadControl=self.fingerPad.OnControl
@@ -1094,12 +1102,12 @@ local BP = Class(Screen, function(self)
     listen("AddTouchStartHandler",function(i,x,y) beginDrag(i,x,y) end)
     listen("AddTouchMoveHandler",function(i,x,y) drag(i,x,y) end)
     listen("AddTouchEndHandler",function(i,x,y) endDrag(i,x,y) end)
-    listen("AddTouchCancelHandler",function(i) if i~=nil then self.dragState[i]=nil else self.clearDrag() end end)
+    listen("AddTouchCancelHandler",function(i) if i==nil or self.dragState[i] then self.clearDrag() end end)
     listen("AddMouseButtonHandler",function(button,down,x,y)
         if button~=(MOUSEBUTTON_LEFT or 1000) then return end
         if down then
             if not coord(x) or not coord(y) then x,y=cursor() end
-            if next(self.dragState)==nil then beginDrag("mouse",x,y) end
+            beginDrag("mouse",x,y)
         else endDrag("mouse",x,y) end
     end)
     listen("AddMoveHandler",function(x,y) drag("mouse",x,y) end)
@@ -1114,7 +1122,7 @@ local BP = Class(Screen, function(self)
         if c==CONTROL_PRIMARY or c==CONTROL_ACCEPT then
             if down and widget.focus and next(self.dragState)==nil then
                 local ok,q=pcall(function() return TheInput:GetScreenPosition() end)
-                if ok and q then beginDrag("mouse",q.x,q.y) end
+                if ok and q then beginDrag("mouse",q.x,q.y,true) end
                 if self.dragState.mouse then return true end
             elseif not down and self.dragState.mouse then local x,y=cursor();endDrag("mouse",x,y);return true end
         end
@@ -1128,7 +1136,7 @@ local BP = Class(Screen, function(self)
         if not self.dragState.mouse then return end
         local ok,down=pcall(function() return TheInput:IsMouseDown(MOUSEBUTTON_LEFT or 1000) end)
         if ok and down then self.dragState.mouse.mouseObserved=true
-        elseif ok and not down and self.dragState.mouse.mouseObserved then endDrag("mouse");return end
+        elseif ok and not down and self.dragState.mouse.mouseObserved and not self.dragState.mouse.nativeId then endDrag("mouse");return end
         local yes,q=pcall(function() return TheInput:GetScreenPosition() end)
         if yes and q then drag("mouse",q.x,q.y) end
     end)
@@ -1172,6 +1180,7 @@ function BP:PickTarget(page)
  mkText(root,-70,-154,23,page.." / "..pages,116,{.94,.96,1,1})
  mkBtn(root,44,-154,80,48,"›",function() close();if self.inst and self.inst:IsValid() then self:PickTarget(math.min(pages,page+1)) end end)
  mkBtn(root,186,-154,166,48,"Назад",close)
+ mkBtn(root,0,-103,210,42,self.chatOn and "HUD" or "Чат",function() close();if self.inst and self.inst:IsValid() then self:ToggleChat() end end)
  local base=picker.OnControl
  picker.OnControl=function(screen,c,down) if base and base(screen,c,down) then return true end;if c==CONTROL_CANCEL and not down then close();return true end end
  TheFrontEnd:PushScreen(picker)
