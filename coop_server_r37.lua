@@ -5,7 +5,7 @@ return function(hostuid)
  local ns="dst_mobile_qol_r37_coop"
  local old=rawget(_G,"MQ197_SERVICE")
  if old and old.close then old.close() end
- local S={host=hostuid,mode="off",allow={},mask={},sessions={},rates={},adminrate=0}
+ local S={host=hostuid,mode="off",allow={},blocked={},mask={},sessions={},rates={}}
  local keys={"boss","mobhp","damage","beef","mountstats","buff","fire","ride","food"}
  for _,k in ipairs(keys) do S.mask[k]=true end
  local scans={
@@ -83,7 +83,7 @@ end},
   ride={period=1,prefix="M5X:ride:",run=function(p) local _mq_local=false;
 local r=p.components.rider;local m=r and r:GetMount()
 if not m or m.prefab~='beefalo' then return 'none' end
-local n=GetTaskRemaining(m._bucktask);if n<0 then return 'none' end
+local n=m._bucktask and GetTaskRemaining and GetTaskRemaining(m._bucktask);if type(n)~="number" or n<0 then return 'none' end
 return string.format('beefalo|%.0f|live;',n)
 
 end},
@@ -123,7 +123,7 @@ end},
  }
  local function valid(p) return p and p:IsValid() and type(p.userid)=="string" and p.userid~="" end
  local function find(uid) for _,p in ipairs(AllPlayers or {}) do if valid(p) and p.userid==uid then return p end end end
- local function allowed(p) return valid(p) and (S.mode=="all" or (S.mode=="selected" and S.allow[p.userid])) end
+ local function allowed(p) return valid(p) and ((S.mode=="all" and not S.blocked[p.userid]) or (S.mode=="selected" and S.allow[p.userid])) end
  local function mask()
   local out={};for _,k in ipairs(keys) do if S.mask[k] then out[#out+1]=k end end;return table.concat(out,",")
  end
@@ -132,10 +132,14 @@ end},
   if not valid(p) or type(msg)~="string" or #msg>4320 then return end
   local rpc=GetClientModRPC(ns,"data")
   local count=math.max(1,math.ceil(#msg/180))
-  for i=1,count do SendModRPCToClient(rpc,p.userid,nonce,seq,i,count,msg:sub((i-1)*180+1,i*180)) end
+  for i=1,count do
+   local part=msg:sub((i-1)*180+1,i*180)
+   local localrecv=ThePlayer==p and rawget(_G,"MQ197_RECEIVE")
+   if localrecv then localrecv(nonce,seq,i,count,part) else SendModRPCToClient(rpc,p.userid,nonce,seq,i,count,part) end
+  end
  end
  local function emit(session,msg)
-  if S.sessions[session.p.userid]~=session or not allowed(session.p) then return end
+  if S.sessions[session.uid]~=session or not allowed(session.p) then return end
   session.seq=session.seq+1
   local ok,e=pcall(packet,session.p,session.nonce,session.seq,msg);if not ok then log(e) end
  end
@@ -148,7 +152,7 @@ end},
  local function drop(session,notify)
   if notify and valid(session.p) then pcall(packet,session.p,session.nonce,session.seq+1,"DENIED") end
   for _,k in ipairs(keys) do stop(session,k) end
-  if S.sessions[session.p.userid]==session then S.sessions[session.p.userid]=nil end
+  if S.sessions[session.uid]==session then S.sessions[session.uid]=nil end
  end
  local function update()
   for _,session in pairs(S.sessions) do
@@ -197,7 +201,7 @@ end},
    if session and (session.nonce~=nonce or session.p~=p) then drop(session,false);session=nil end
    if not session then
     local n=0;for _ in pairs(S.sessions) do n=n+1 end;if n>=16 then pcall(packet,p,nonce,1,"DENIED");return end
-    session={p=p,nonce=nonce,seq=0,subs={}};S.sessions[p.userid]=session
+    session={p=p,uid=p.userid,nonce=nonce,seq=0,subs={}};S.sessions[p.userid]=session
    end
    session.expires=now+20;emit(session,"ACK:"..mask());return
   end
@@ -212,15 +216,15 @@ end},
  function S.configure(owner,mode,uid,key,on,nonce)
   if owner~=S.host or not find(owner) or type(nonce)~="string" or #nonce>96 then return end
   if mode=="all" or mode=="off" or mode=="selected" then S.mode=mode
-  elseif mode=="allow" and type(uid)=="string" and #uid<=96 and find(uid) and uid~=S.host then S.allow[uid]=true;S.mode="selected"
-  elseif mode=="revoke" and type(uid)=="string" then S.allow[uid]=nil
+  elseif mode=="allow" and type(uid)=="string" and #uid<=96 and find(uid) and uid~=S.host then S.allow[uid]=true;S.blocked[uid]=nil;if S.mode=="off" then S.mode="selected" end
+  elseif mode=="revoke" and type(uid)=="string" then S.allow[uid]=nil;S.blocked[uid]=true
   elseif mode=="feature" and S.mask[key]~=nil and type(on)=="boolean" then S.mask[key]=on
   elseif mode~="status" then return end
   update()
   local out={"ADMIN",S.mode,mask()}
   for _,p in ipairs(AllPlayers or {}) do if valid(p) and p.userid~=S.host then
    local label=tostring(p.name or p.userid):gsub("[|;\r\n]"," "):sub(1,80)
-   out[#out+1]=p.userid..";"..label..";"..(S.allow[p.userid] and "1" or "0")..";"..(S.sessions[p.userid] and "1" or "0")
+   out[#out+1]=p.userid..";"..label..";"..(allowed(p) and "1" or "0")..";"..(S.sessions[p.userid] and "1" or "0")
   end end
   S.adminseq=(S.adminseq or 0)+1;pcall(packet,find(owner),nonce,S.adminseq,table.concat(out,"|"))
  end
