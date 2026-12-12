@@ -4,6 +4,8 @@ on:
     paths:
       - '.github/workflows/qol-lua-audit.yml'
       - 'qol_v196_audited.lua'
+      - 'qol_v197_multiplayer.lua'
+      - 'coop_*_r37.lua'
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,7 +23,9 @@ jobs:
           python3 - <<'PY'
           import re, subprocess, pathlib, tempfile, urllib.request, json
           root = pathlib.Path(tempfile.mkdtemp())
-          release = pathlib.Path("qol_v196_audited.lua")
+          release = pathlib.Path("qol_v197_multiplayer.lua")
+          if not release.exists():
+              release = pathlib.Path("qol_v196_audited.lua")
           if not release.exists():
               release = pathlib.Path("qol_v195_macro_hotfix.lua")
           source = release.read_text()
@@ -146,4 +150,82 @@ jobs:
           '''
           (root/"test_bridge.lua").write_text(bridge_test)
           subprocess.run(["lua5.1",str(root/"test_bridge.lua"),str(root/"mq192_bridge.lua")],check=True)
+          if (root/"mq197_server.lua").exists():
+              coop_test = r'''
+              local clock=0
+              GetTime=function() return clock end
+              local function actor(id,uid)
+                local p={GUID=id,userid=uid,name=uid,components={},events={},tasks={},alive=true,Transform={GetWorldPosition=function() return 0,0,0 end}}
+                function p:IsValid() return self.alive end
+                function p:DoPeriodicTask(_,fn) local t={fn=fn,cancelled=false};function t:Cancel() self.cancelled=true end;self.tasks[#self.tasks+1]=t;return t end
+                function p:ListenForEvent(k,fn) self.events[k]=fn end
+                function p:RemoveEventCallback(k,fn) if self.events[k]==fn then self.events[k]=nil end end
+                return p
+              end
+              local host=actor(1,"host");local a=actor(2,"alice");local b=actor(3,"bob");local vanilla=actor(4,"vanilla")
+              local world=actor(99,"world");world.ismastersim=true;TheWorld=world;AllPlayers={host,a,b,vanilla}
+              local sent={};local requestHandler
+              AddModRPCHandler=function(ns,name,fn) requestHandler=fn end
+              AddClientModRPCHandler=function() end
+              GetClientModRPC=function() return {} end
+              SendModRPCToClient=function(_,uid,n,seq,i,c,msg) sent[#sent+1]={uid=uid,n=n,msg=msg};assert(uid~="vanilla") end
+              local make=assert(loadfile(arg[1]))()
+              local S=make("host")
+              requestHandler(a,"hello","nonce_a");assert(not S.sessions.alice and sent[#sent].msg=="DENIED")
+              S.configure("host","allow","alice",nil,false,"host_a")
+              requestHandler(a,"hello","nonce_a");assert(S.sessions.alice)
+              requestHandler(b,"hello","nonce_b");assert(not S.sessions.bob)
+              requestHandler(a,"sub","nonce_a","damage",true);assert(a.events.onhitother)
+              local t=actor(5,"target");t.Network={GetNetworkID=function() return 55 end}
+              a.events.onhitother(a,{damageresolved=25,target=t});assert(sent[#sent].uid=="alice" and sent[#sent].msg=="M5X:damage:55,25.0")
+              requestHandler(a,"eval","nonce_a","return 1",true);assert(S.sessions.alice.subs.damage)
+              requestHandler(a,"sub","wrong","damage",false);assert(a.events.onhitother)
+              S.configure("host","all",nil,nil,false,"host_a")
+              requestHandler(b,"hello","nonce_b");assert(S.sessions.bob)
+              requestHandler(b,"sub","nonce_b","damage",true);assert(b.events.onhitother)
+              S.configure("host","feature",nil,"damage",false,"host_a");assert(not a.events.onhitother and not b.events.onhitother)
+              S.configure("host","feature",nil,"damage",true,"host_a")
+              requestHandler(b,"sub","nonce_b","damage",true)
+              S.configure("host","revoke","bob",nil,false,"host_a");assert(not S.sessions.bob and not b.events.onhitother)
+              assert(S.sessions.alice and not S.sessions.vanilla)
+              requestHandler(b,"hello","nonce_b");assert(not S.sessions.bob)
+              requestHandler(a,"sub","nonce_a","boss",true);local sub=S.sessions.alice.subs.boss;assert(sub and sub.task)
+              clock=25;S.task.fn();assert(not S.sessions.alice and sub.task.cancelled)
+              S.configure("host","off",nil,nil,false,"host_a");assert(S.mode=="off")
+              S.close();assert(not MQ197_SERVICE and world.tasks[1].cancelled)
+              print("PASS R37 server: opt-in, allowlist, deny, per-feature revoke, sender isolation, no arbitrary code, expiry")
+              '''
+              (root/"test_coop.lua").write_text(coop_test)
+              subprocess.run(["lua5.1",str(root/"test_coop.lua"),str(root/"mq197_server.lua")],check=True)
+              client_test = r'''
+              local clock=0;GetTime=function() return clock end
+              local p={GUID=11,userid="guest",Transform={GetWorldPosition=function() return 0,0,0 end}}
+              function p:IsValid() return true end
+              function p:DoPeriodicTask(_,fn) local t={fn=fn};function t:Cancel() self.cancelled=true end;return t end
+              ThePlayer=p;TheWorld={ismastersim=false};TheNet={}
+              local B={state="idle",ready=function() return false end,probe=function() error("unexpected legacy probe") end,send=function() error("guest must not execute code") end,close=function() end}
+              MQ192_BRIDGE=B
+              local sent={};local callback;local nonce
+              AddModRPCHandler=function() end
+              AddClientModRPCHandler=function(_,_,fn) callback=fn end
+              GetModRPC=function() return {} end;GetClientModRPC=function() return {} end
+              SendModRPCToServer=function(_,op,n,key,on) nonce=n;sent[#sent+1]={op,key,on} end
+              MQ4_IS_ON=function(k) return k=="mobhp" end
+              local stopped={};MQ4_APPLY_NOW=function(k,on) stopped[k]=on end
+              B=assert(loadfile(arg[1]))()(p,B,"")
+              local ready=0;B.onready=function() ready=ready+1 end
+              B.probe();assert(sent[#sent][1]=="hello")
+              callback(nonce,1,1,1,"ACK:mobhp,boss")
+              assert(B.mode=="guest" and B.ready() and B.can("mobhp") and not B.can("damage") and ready==1)
+              assert(B.subscribe("mobhp",true));assert(sent[#sent][1]=="sub" and sent[#sent][2]=="mobhp")
+              assert(not B.subscribe("damage",true));assert(not B.send("any lua"))
+              local msg;B.deliver=function(v) msg=v end
+              callback(nonce,2,1,1,"M5X:mobhp:1,3,150,150;");assert(msg=="M5X:mobhp:1,3,150,150;")
+              callback(nonce,3,1,1,"ACK:boss");assert(not B.can("mobhp") and stopped.mobhp==false)
+              callback(nonce,4,1,1,"DENIED");assert(not B.ready())
+              B.close();assert(B.coopTask==nil and MQ197_RECEIVE==nil)
+              print("PASS R37 client: handshake, permissions, no remote execution, telemetry, revoke and cleanup")
+              '''
+              (root/"test_guest.lua").write_text(client_test)
+              subprocess.run(["lua5.1",str(root/"test_guest.lua"),str(root/"mq197_client.lua")],check=True)
           PY
