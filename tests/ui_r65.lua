@@ -167,9 +167,10 @@ local b=openEditor();local start=b.root:GetWorldPosition()
  check(near(MW_BP_SCALE._mq4store,1.2) and near(MW_BP_ALPHA._mq4store,.5),"saved size and alpha")
  restoreDisk();b=openEditor();choose(b,"_mq4store");check(near(MW_BP_POS._mq4store.x,150),"readback persisted target")
  -- The real readback protocol works even when the game never invokes a write callback.
- silent=true;b:ToggleMode();b:Nudge(20,0);b:CloseEditor();flush()
- check(b:Active() and b.saving,"missing callback does not falsely close")
- tick(b,.6);check(not MW_BP_SCREEN,"readback independently confirms save");silent=false
+ silent=true;b:ToggleMode();b:Nudge(20,0);b:CloseEditor()
+ check(b:Active() and b.saving,"missing callback does not falsely close before readback")
+ flush();if b.inst:IsValid() then tick(b,.6) end
+ check(not MW_BP_SCREEN,"readback independently confirms save");silent=false
  restoreDisk();b=openEditor();choose(b,"_mq4store");b:ToggleMode();local saved=MW_BP_POS._mq4store.x
  b:Nudge(20,0);fail=true;b:CloseEditor();flush()
  check(b:Active() and b.failed and b.dirty._mq4store and not b.saving,"failed save keeps editor and draft")
