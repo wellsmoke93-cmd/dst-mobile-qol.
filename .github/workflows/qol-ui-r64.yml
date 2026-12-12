@@ -1,0 +1,49 @@
+name: R64 UI and Lua 5.1 audit
+on:
+  push:
+    paths:
+      - 'qol_v218_r64_final.lua'
+      - 'btnplacer_r64.lua'
+      - 'native_menu_r64.lua'
+      - 'tests/ui_r64.lua'
+      - '.github/workflows/qol-ui-r64.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: sudo apt-get update && sudo apt-get install -y lua5.1
+      - name: Compile bootstrap, pack and all pinned Lua modules
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib,re,subprocess,tempfile,urllib.request,json
+          root=pathlib.Path(tempfile.mkdtemp())
+          source=pathlib.Path("qol_v218_r64_final.lua").read_text()
+          def compile(name,data):
+              p=root/(name+".lua")
+              p.write_text(data)
+              subprocess.run(["luac5.1","-p",str(p)],check=True)
+              print("PASS compile",name,flush=True)
+          compile("bootstrap",source)
+          pack=re.search(r"local s=\[====\[(.*?)\]====\]",source,re.S).group(1)
+          compile("pack",pack)
+          paths=re.findall(r'^\s*\{"(mq\d+_\w+)","([^"]+)"\}',source,re.M)
+          for key,path in paths:
+              if path.startswith("https://"):
+                  data=urllib.request.urlopen(path,timeout=30).read().decode()
+              else:
+                  sha,name=path.split("/",1)
+                  data=subprocess.check_output(["git","show",sha+":"+name]).decode()
+              if key.endswith("catalog"):
+                  assert isinstance(json.loads(data),list)
+                  print("PASS catalog",flush=True)
+              else:
+                  compile(key,data)
+          subprocess.run(["lua5.1","tests/ui_r64.lua",str(root/"mq64_native_menu.lua"),str(root/"mq187_mover.lua")],check=True)
+          PY
