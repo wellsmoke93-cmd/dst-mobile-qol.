@@ -21,7 +21,8 @@ local function category(e)
  local n=e.prefab or ""
  if n=="seeds" or n:match("_seeds$") then return "seed" end
  if n=="spoiled_food" or n=="rottenegg" then return "craft" end
- if n=="lightbulb" or n=="fireflies" then return "wood" end
+ if n=="lightbulb" then return tag(e,"icebox_valid") and "raw" or "wood" end
+ if n=="fireflies" then return "wood" end
  if n=="healingsalve" or n=="bandage" then return "craft" end
  if essential[n] then return "gear" end
  for _,k in ipairs({"magic","wood","stone","plants","monster","craft","decor"}) do if groups[k][n] then return k end end
@@ -35,7 +36,7 @@ end
 local function protected(e)
  local ii=e.replica and e.replica.inventoryitem
  if ii and ii.IsLockedInSlot and ii:IsLockedInSlot() then return true end
- return essential[e.prefab] or tag(e,"irreplaceable") or tag(e,"heavy") or tag(e,"bundle") or tag(e,"backpack") or tag(e,"bundle_container") or (ii and ii.CanGoInContainer and not ii:CanGoInContainer()) or (ii and ii.CanOnlyGoInPocket and ii:CanOnlyGoInPocket()) or (e.replica and e.replica.container) or false
+ return essential[e.prefab] or tag(e,"irreplaceable") or tag(e,"heavy") or tag(e,"smallcreature") or tag(e,"bundle") or tag(e,"backpack") or tag(e,"bundle_container") or (ii and ii.CanGoInContainer and not ii:CanGoInContainer()) or (ii and ii.CanOnlyGoInPocket and ii:CanOnlyGoInPocket()) or (e.replica and e.replica.container) or false
 end
 local function matches(role,cat,kind)
  if kind=="salt" then return cat=="raw" end
@@ -297,7 +298,9 @@ return function(on)
  local function conflict()
   local k=p._mqkitchen;local f=p._mq7;local a=p._mq178r
   local h=a and a.heal
-  return (h and h.active and (h.healing or h.wait)) or p._mqpause or (k and (k.active or k.options or k.guideOpen)) or (f and (f.tilling or f.farmoptions or ((f.farmmode or 0)>0 and not f.smartidle))) or (a and a.fishing and a.fishing.active)
+  local hp=p.replica and p.replica.health
+  local urgent=h and h.active and hp and hp.GetPercent and hp:GetPercent()<=.35
+  return urgent or (h and h.active and (h.healing or h.wait)) or p._mqpause or (k and (k.active or k.options or k.guideOpen)) or (f and (f.tilling or f.farmoptions or ((f.farmmode or 0)>0 and not f.smartidle))) or (a and a.fishing and a.fishing.active)
  end
  local function danger()
   local c=p.replica and p.replica.combat
@@ -371,7 +374,7 @@ return function(on)
  end
  local function moved(src,slot,e,dest,count,kind,r,now)
   local target=dest==p and inventory() or dest.replica.container
-  if not target or not src.MoveItemFromCountOfSlot or busy(src) or busy(target) then return false end
+  if not target or not src.MoveItemFromCountOfSlot or busy(src) or busy(target) or src:GetItemInSlot(slot)~=e or protected(e) then return false end
   local before=total(e.prefab);local sc=0
   if kind=="take" then
    S.stage.baseline=personalSnapshot(e.prefab)
@@ -386,7 +389,7 @@ return function(on)
   local q=S.pending;if not q then return false end
   if q.kind=="open" then
    if opened(q.r.e) and not busy(q.r.e.replica.container) and not other(q.r.e) then S.pending=nil;S.opened=q.r.e;S.lastWork=now;return true end
-   if now>=q.deadline then S.badOpen[q.r.id]=true;S.pending=nil;S.skipped=S.skipped+1 end
+   if now>=q.deadline then S.badOpen[q.r.id]=true;S.pending=nil;S.route=nil;S.skipped=S.skipped+1 end
    return true
   end
   if now<q.at then return true end
