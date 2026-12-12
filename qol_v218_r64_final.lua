@@ -9,12 +9,18 @@ local function Networking_SystemMessage(value,...)
  if _mq57BaseMessage then return _mq57BaseMessage(v,...) end;print(v)
 end
 if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("QoL: switch to Local console in your world") else print("QoL: switch to Local console in your world") end;return end
+local oldEditor=rawget(_G,"MW_BP_SCREEN")
+if oldEditor and (not oldEditor.inst or not oldEditor.inst:IsValid()) then rawset(_G,"MW_BP_SCREEN",nil);rawset(_G,"MQ52_EDIT_TARGET",nil) end
+local oldMenu=rawget(_G,"MW_CSS_INSTANCE")
+if oldMenu and oldMenu.inst and oldMenu.inst:IsValid() then Networking_SystemMessage("QoL: закрой меню перед обновлением");return end
+if oldMenu then rawset(_G,"MW_CSS_INSTANCE",nil);rawset(_G,"MW_CSS_OPENING",false) end
 if rawget(_G,"MW_BP_SCREEN") or rawget(_G,"MQ4_HUD_SAVING") then Networking_SystemMessage("QoL: закрой редактор после сохранения");return end
 local function installingBusy(p)
  local k,f,w=p._mqkitchen,p._mq7,p._mqstore
  return rawget(_G,"MW_BP_SCREEN") or rawget(_G,"MQ4_HUD_SAVING") or rawget(_G,"MQ64_MACRO_LOCK") or (k and (k.active or k.options or k.guideOpen)) or (w and (w.active or w.saving)) or (f and (f.farmoptions or f.tilling or ((f.farmmode or 0)>0 and not f.smartidle)))
 end
-local ml=rawget(_G,"MQ64_MACRO_LOCK");if type(ml)=="table" and ml.owner and ml.owner~=ThePlayer then rawset(_G,"MQ64_MACRO_LOCK",nil) end
+local ml=rawget(_G,"MQ64_MACRO_LOCK");if type(ml)=="table" and ml.owner and ml.owner~=ThePlayer and not ml.inflight then rawset(_G,"MQ64_MACRO_LOCK",nil) end
+if rawget(_G,"MQ64_MACRO_LOCK") then Networking_SystemMessage("QoL: дождись сохранения макросов");return end
 if installingBusy(ThePlayer) then Networking_SystemMessage("QoL: останови кухню, склад и огород перед обновлением");return end
 local oldOpacity=ThePlayer._mq45opacity;local oldProfile=ThePlayer._mq47profile
 if (oldOpacity and (oldOpacity.layoutInFlight or oldOpacity.backupBusy)) or (oldProfile and oldProfile.saving) then Networking_SystemMessage("QoL: дождись подтверждения записи HUD или перезайди в мир");return end
@@ -809,7 +815,7 @@ if k=="autopanel" then return end
 if ({range=true,armor=true,rarity=true,memory=true,forest=true,abigail=true})[k] then return end
 if k=="menu" or k=="menu_legacy" then
 if rawget(_G,"MQ4_BOOT_TOKEN") then return end
-local ml=rawget(_G,"MQ64_MACRO_LOCK");if type(ml)=="table" and ml.owner and ml.owner~=ThePlayer then rawset(_G,"MQ64_MACRO_LOCK",nil);ml=nil end
+local ml=rawget(_G,"MQ64_MACRO_LOCK");if type(ml)=="table" and ml.owner and ml.owner~=ThePlayer and not ml.inflight then rawset(_G,"MQ64_MACRO_LOCK",nil);ml=nil end
 if ml then Networking_SystemMessage("QoL: дождись сохранения макросов");return end
 if k=="menu" then
  local owner=ThePlayer
@@ -991,8 +997,10 @@ local function save()
   writer=nil;if rawget(_G,"MQ64_MACRO_LOCK")==token then rawset(_G,"MQ64_MACRO_LOCK",nil) end
  end
  local function put(k,v,cb)
+  if rawget(_G,"MQ64_MACRO_LOCK")~=token or ThePlayer~=token.owner then unlock();return end
+  token.inflight=true
   local settled=false
-  local function done(ok) if settled then return end;settled=true;cb(ok~=false) end
+  local function done(ok) if settled then return end;settled=true;token.inflight=false;cb(ok~=false) end
   local ok=pcall(TheSim.SetPersistentString,TheSim,k,v,false,done);if not ok then done(false) end
  end
  local function step()
@@ -2266,7 +2274,7 @@ local function installMenuButton(p)
  end,0)
  b:SetOnClick(function()
   if rawget(_G,"MW_BP_SCREEN") or rawget(_G,"MQ4_BOOT_TOKEN") or TheFrontEnd:GetActiveScreen()~=p.HUD then return end
-  local direct=rawget(_G,"MQ64_OPEN_MENU");if direct then local ok,e=pcall(direct);if not ok then Networking_SystemMessage(tostring(e)) end;return end
+  local direct=rawget(_G,"MQ64_OPEN_MENU");if direct then local ok,e=pcall(direct);if not ok then Networking_SystemMessage(tostring(e));return elseif e~=false then return end end
   TheSim:GetPersistentString("mq4_pack",function(ok,data)
    if ok and data and p._mq4menu==w and w.inst and w.inst:IsValid() and TheFrontEnd:GetActiveScreen()==p.HUD then
     local yes,err=pcall(function() assert(loadstring(data))()("menu") end);if not yes then Networking_SystemMessage(tostring(err)) end
@@ -2515,6 +2523,8 @@ local function launch()
    rawset(_G,"MQ44_PAUSE",function(on) local p=ThePlayer;if not p or not p:IsValid() then return end;if on==nil then p._mqpause=not p._mqpause else p._mqpause=not not on end;local f=rawget(_G,"MQ44_STATUS");if f then f() end end)
    rawset(_G,"MQ202_EDIT",function(key)
     local player=ThePlayer
+    local previous=rawget(_G,"MW_BP_SCREEN")
+    if previous and (not previous.inst or not previous.inst:IsValid()) then rawset(_G,"MW_BP_SCREEN",nil);rawset(_G,"MQ52_EDIT_TARGET",nil) end
     if not player or not player.HUD or rawget(_G,"MW_BP_SCREEN") or rawget(_G,"MQ4_BOOT_TOKEN") or rawget(_G,"MQ64_MACRO_LOCK") then return end
     local names={store="_mq4store",kitchen="_mq4kitchen",recipes="_mq4recipeguide",batch="_mq4kitchenpanel",farm="_mq4farmfarm",crop="_mq4farmcrop",mount="_mq4mountstats",boss="_bHUD"}
     rawset(_G,"MQ202_EDIT_TARGET",names[key] or key)
@@ -2555,7 +2565,7 @@ local function launch()
    end
    if bridge.probe then bridge.probe() end
    rawset(_G,"MW_CSS_OPENING",false)
-   rawset(_G,"MQ64_OPEN_MENU",function() if ThePlayer==p and p:IsValid() then apply("menu") end end)
+   rawset(_G,"MQ64_OPEN_MENU",function() if ThePlayer~=p or not p:IsValid() then return false end;apply("menu");return true end)
    rawset(_G,"MQ64_LEGACY_MENU",function() if ThePlayer==p and p:IsValid() then apply("menu_legacy") end end)
    apply("menu")
   end)
@@ -2572,7 +2582,7 @@ if type(prior)=="table" and prior.watch then prior.watch:Cancel();prior.watch=ni
 rawset(_G,"MQ4_BOOT_TOKEN",token)
 local base="https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./"
 local modules={
- {"mq57_locale","f53d476b54fc5b09baf038e6a0864e503027f4ee/locale_ui_r58.lua"},
+ {"mq57_locale","05408cd3455d80a9054c956a9e09326f7cd452ea/locale_ui_r64.lua"},
  {"mq200_store","bc1916c8cded018ac36fbf1a8db34dd942e32953/smart_warehouse_r58.lua"},
  {"mq197_client","fc74795787a41698cffbd067030693830939016e/coop_client_r37.lua"},
  {"mq197_server","bfea89d9dfad23a680b981a4b2c1a3bd61798a46/coop_server_r37.lua"},
@@ -2581,8 +2591,8 @@ local modules={
  {"mq187_farm","8e963f5ee1a022eda393f2c015dbbc71263df292/farm_warly_r57.lua"},
  {"mq187_plant","13ad8ab4912f8b267084c636ac64361ba1f23306/farm_plant_smart_r57.lua"},
  {"mq187_kitchen","8f8aa7cd88ac3d90ff934e6e39a32c0d1ec9b6d4/smart_kitchen_r57.lua"},
- {"mq187_mover","e3063e2ef8a94da6c86535e4385a3cda5a6affbe/btnplacer_r64.lua"},
- {"mq64_native_menu","6de05f179621d60e3dbe2e27e8a0a4b153035d79/native_menu_r64.lua"},
+ {"mq187_mover","11b4f3340c50302c3ccb929e9ebf35882636e391/btnplacer_r64.lua"},
+ {"mq64_native_menu","4097fb49d7f98b85c485eff8b9e6f7521a933489/native_menu_r64.lua"},
   {"mq187_menu","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/c7607434e83bcad1b2d4f6aade5b5b35ff132fd9/commandscreen.lua"},
  {"mq191_catalog","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/c7607434e83bcad1b2d4f6aade5b5b35ff132fd9/contents.json"},
 }
