@@ -7,6 +7,9 @@ on:
       - 'qol_v197_multiplayer.lua'
       - 'qol_v198_garden_kitchen.lua'
       - 'qol_v199_bugfix.lua'
+      - 'qol_v200_warehouse.lua'
+      - '*_r40.lua'
+      - 'tests/warehouse_r40.lua'
       - '*_r39.lua'
       - '*_r38.lua'
       - 'coop_*_r37.lua'
@@ -27,7 +30,9 @@ jobs:
           python3 - <<'PY'
           import re, subprocess, pathlib, tempfile, urllib.request, json
           root = pathlib.Path(tempfile.mkdtemp())
-          release = pathlib.Path("qol_v199_bugfix.lua")
+          release = pathlib.Path("qol_v200_warehouse.lua")
+          if not release.exists():
+              release = pathlib.Path("qol_v199_bugfix.lua")
           if not release.exists():
               release = pathlib.Path("qol_v198_garden_kitchen.lua")
           if not release.exists():
@@ -80,7 +85,7 @@ jobs:
           apply("menu")
           assert(executed==1,table.concat(messages,"\n"))
           assert(checks>=2)
-          assert(#MQ4_ROWS==24)
+          assert(#MQ4_ROWS==(arg[4]=="R40" and 25 or 24))
           local used={}
           for _,row in ipairs(MQ4_ROWS) do
             assert(not used[row.number]);used[row.number]=true
@@ -88,10 +93,10 @@ jobs:
           end
           assert(orig(assert(MQ4_PATCH_MOVER(mover),"mover patch failed")))
           loadstring=orig
-          print("PASS generated menu, editor and 48 native macro parts")
+          print("PASS generated menu, editor and native macro parts")
           '''
           (root/"test_menu.lua").write_text(test)
-          subprocess.run(["lua5.1",str(root/"test_menu.lua"),str(root/"pack.lua"),str(root/"mq187_menu.lua"),str(root/"mq187_mover.lua")],check=True)
+          subprocess.run(["lua5.1",str(root/"test_menu.lua"),str(root/"pack.lua"),str(root/"mq187_menu.lua"),str(root/"mq187_mover.lua"),"R40" if release.name=="qol_v200_warehouse.lua" else "old"],check=True)
           bridge_test = r'''
           local clock=0
           GetTime=function() return clock end
@@ -255,4 +260,6 @@ jobs:
               assert "keepCrop=candidates[chosen]" in farm
               assert "SetTruncatedString(" not in kitchen and "SetTruncatedString(" not in farm
               print("PASS R39 regression guards")
+          if release.name == "qol_v200_warehouse.lua":
+              subprocess.run(["lua5.1","tests/warehouse_r40.lua",str(root/"mq200_store.lua")],check=True)
           PY
