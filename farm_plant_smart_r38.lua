@@ -63,7 +63,7 @@ local function picker(title,body,items)
  local buttons={}
  for _,v in ipairs(items) do local fn=v[2];buttons[#buttons+1]={text=v[1],cb=function() TheFrontEnd:PopScreen();if fn and playing() then local yes,e=pcall(fn);if not yes then say(e) end end end} end
  buttons[#buttons+1]={text="Назад",cb=function() TheFrontEnd:PopScreen() end}
- local yes,e=pcall(function() TheFrontEnd:PushScreen(P(title,body,buttons)) end)
+ local yes,e=pcall(function() TheFrontEnd:PushScreen(P(title,body,buttons,4,"bigger","dark_wide")) end)
  if not yes then say(e) end;return yes
 end
 local function art(w,n,x,y,size,slot)
@@ -549,7 +549,7 @@ local function advanced(page)
 end
 modepicker=function()
  if mode>0 then return end
- if not picker("Огород • режим","Авто: редкие семена, сезон, баланс, уход и сбор.\nРазмножение: отдельные группы культур.\nСемена: точный выбор из запасов.",{{"Авто",function() choose(1) end},{"Размножение",function() choose(2) end},{"Семена",function() seedsmenu(1) end},{"Другие",function() advanced(1) end}}) then choose(choice%#choices+1) end
+ if not picker("Огород • режим","Авто: сезон, редкие семена, баланс, уход и сбор.\nДругие режимы позволяют выбрать культуру вручную.",{{"Авто",function() choose(1) end},{"Семена",function() seedsmenu(1) end},{"Другие",function() picker("Другие режимы","Размножение сохраняет отдельные группы культур.",{{"Размножить",function() choose(2) end},{"Схемы / уход",function() advanced(1) end}}) end}}) then choose(choice%#choices+1) end
 end
 local b,set=button(w,'potato_seeds',-103,24,function() if modepicker then modepicker() end end)
 local heading=text(w,'Авто',-103,-5,22);fittext(heading,98,28,23,19)
@@ -1224,7 +1224,7 @@ for _,q in ipairs({line1,line2,line3,line4}) do fittext(q,380,34,25,20) end
 local function switch(v) view=v;chosen=1;expanded=true;details:Show();nextread=0 end
 local icon,set=button(w,'gardeneerhat',-116,24,function()
  if not playing() then return end
- if not picker("Огород • справочник","Выбери раздел. Все культуры доступны независимо от сезона.",{{"Грядки",function() switch(1) end},{"Сейчас",function() switch(2) end},{"Далее",function() switch(3) end},{"Все семена",function() switch(4) end}}) then switch(view%4+1) end
+ if not picker("Огород • справочник","Все культуры доступны независимо от сезона.",{{"Грядки",function() switch(1) end},{"Сезоны",function() picker("Сезоны","Текущий сезон или следующий при обычном порядке.",{{"Сейчас",function() switch(2) end},{"Далее",function() switch(3) end}}) end},{"Все семена",function() switch(4) end}}) then switch(view%4+1) end
 end)
 local nextbtn,nt=touch(w,'›',119,23,44,43,function()
  if view==1 then view=2;chosen=1 else chosen=chosen%math.max(1,#candidates)+1 end
@@ -1280,11 +1280,11 @@ local function refresh()
   line2:SetString(line(a[1]));line3:SetString(line(a[2]));line4:SetString(unknown>0 and ('Стадия неизвестна: '..unknown) or (#a>2 and ('Ещё культур: '..(#a-2)) or '› культуры сезона'))
   return
  end
- local nexts=view==3 and nextseason[season] or season
+ local nexts=season;if view==3 then nexts=nextseason[season] end
  candidates={};local inv=stock()
  for _,n in ipairs(names) do if view==4 or (nexts and defs[n].good_seasons[nexts]) then candidates[#candidates+1]=n end end
  if view==4 then candidates[#candidates+1]='seeds' end
- table.sort(candidates,function(a,b) local x,y=inv[a] or 0,inv[b] or 0;if (x>0)~=(y>0) then return x>0 end;return a<b end)
+ table.sort(candidates,function(a,b) if view~=4 then local x,y=inv[a] or 0,inv[b] or 0;if (x>0)~=(y>0) then return x>0 end end;return name(a)<name(b) end)
  local sel=selected();local selectedName=sel and sel.prefab:match('^(.-)_seeds$')
  if view==2 and selectedName and defs[selectedName] and defs[selectedName].grow_time then
   local idx;for j,n in ipairs(candidates) do if n==selectedName then idx=j;break end end
@@ -1299,11 +1299,11 @@ local function refresh()
  end
  drawicon(n..'_seeds');title:SetString(name(n)..' '..chosen..'/'..#candidates)
  local status,code,a,b=risk(n,nexts)
- if view==3 then status='Далее: '..(seasonru[nexts] or '?');code=0 elseif view==4 then status=(season and defs[n].good_seasons[season] and 'В сезон' or 'Не сезон')..' • ×'..(inv[n] or 0) end
+ if view==3 then status='Далее: '..(seasonru[nexts] or '?');code=0 elseif view==4 then status=status..' • ×'..(inv[n] or 0) end
  info:SetString(status);if code==2 then info:SetColour(1,.50,.40,1) elseif code==1 then info:SetColour(1,.77,.40,1) else info:SetColour(.70,.93,.76,1) end
  local ss={};for _,q in ipairs(seasons) do if defs[n].good_seasons[q] then ss[#ss+1]=seasonshort[q] end end
  line1:SetString('Семена '..(inv[n] or 0)..' • '..table.concat(ss,' / '))
- line2:SetString(a and ('Рост '..shortdays(a)..'–'..shortdays(b)..' д света') or 'Время неизвестно')
+ line2:SetString(a and ('Оценка роста: '..shortdays(a)..'–'..shortdays(b)..' д света') or 'Время неизвестно')
  local best;local v=vec(n)
  for _,other in ipairs(names) do if other~=n and defs[other].nutrient_consumption then local u=vec(other);if defs[n].good_seasons[nexts] and math.abs(v[1]+u[1])<.001 and math.abs(v[2]+u[2])<.001 and math.abs(v[3]+u[3])<.001 and defs[other].good_seasons[nexts] then if not best or (inv[other] or 0)>(inv[best] or 0) then best=other end end end end
  line3:SetString(best and ('4+4: '..name(best)) or 'Баланс: подбирается автоматически')
