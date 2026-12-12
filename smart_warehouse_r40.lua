@@ -6,7 +6,7 @@ local groups={
  wood=set("log charcoal boards driftwood_log cutreeds"),
  stone=set("rocks flint goldnugget nitre marble moonrocknugget thulecite thulecite_pieces cutstone redgem bluegem purplegem orangegem yellowgem greengem opalpreciousgem"),
  plants=set("cutgrass twigs petals petals_evil reeds pinecone acorn twiggy_nut dug_grass dug_sapling dug_berrybush dug_berrybush2 dug_berrybush_juicy dug_marsh_bush livinglog"),
- monster=set("silk spidergland houndstooth stinger tentaclespots pigskin manrabbit_tail beefalowool beardhair feathers_robin feathers_robin_winter feathers_crow feathers_canary coontail slurtle_shellpieces slurtleslime mosquitosack chester_eyebone boneshard oceanfish_small_1_inv"),
+ monster=set("silk spidergland houndstooth stinger tentaclespots pigskin manrabbit_tail beefalowool beardhair feathers_robin feathers_robin_winter feathers_crow feathers_canary coontail slurtle_shellpieces slurtleslime mosquitosack chester_eyebone boneshard"),
  craft=set("rope papyrus waxpaper transistor gears nightmarefuel rope silkboards cookiecuttershell barnacle_shell shell_cluster rope bridge_item"),
  magic=set("nightmarefuel purebrilliance dreadstone lunarplant_husk voidcloth horrorfuel alterguardianhatshard dragon_scales deerclops_eyeball minotaurhorn shroom_skin royal_jelly shadowheart atrium_key malbatross_beak"),
  decor=set("turf_forest turf_grass turf_savanna turf_rocky turf_road turf_carpetfloor turf_woodfloor turf_checkerfloor wall_hay_item wall_wood_item wall_stone_item wall_moonrock_item fence_item fence_gate_item")
@@ -31,21 +31,39 @@ local function category(e)
  return "other"
 end
 local function protected(e)
+ local ii=e.replica and e.replica.inventoryitem
+ if ii and ii.IsLockedInSlot and ii:IsLockedInSlot() then return true end
  return essential[e.prefab] or tag(e,"irreplaceable") or tag(e,"heavy") or tag(e,"bundle") or tag(e,"backpack") or tag(e,"bundle_container") or tag(e,"nonpotatable") or (e.replica and e.replica.container) or false
 end
 local function matches(role,cat,kind)
  if kind=="salt" then return cat=="raw" end
- if kind=="cold" then return (role=="cold" and (cat=="raw" or cat=="meal" or cat=="seed")) or role==cat end
+ if kind=="cold" then return (cat=="raw" or cat=="meal" or cat=="seed") and (role=="cold" or role==cat) end
  return role==cat or (role=="auto" and cat~="raw" and cat~="meal" and cat~="seed")
 end
 local function assign(records)
- local claimed={}
+ local claimed={};local cold={}
  for _,r in ipairs(records) do
   if r.kind=="box" and r.role and r.role~="auto" then claimed[r.role]=true end
+  if r.kind=="cold" then cold[#cold+1]=r end
+ end
+ local coldroles={"raw","meal","seed"};local used={}
+ for _,r in ipairs(cold) do if r.role~="cold" and r.role then used[r.role]=true end end
+ if #cold>=3 then
+  for _,r in ipairs(cold) do if r.role=="cold" or not r.role then
+   local best,score
+   for _,k in ipairs(coldroles) do if not used[k] then local n=(r.counts and r.counts[k]) or 0;if not score or n>score then best,score=k,n end end end
+   if best then r.role=best;used[best]=true end
+  end end
+ elseif #cold==2 then
+  local first=cold[1];local second=cold[2]
+  if first.role=="cold" and second.role=="cold" then
+   local a=(first.counts and first.counts.seed) or 0;local b=(second.counts and second.counts.seed) or 0
+   if a>=b then first.role="seed" else second.role="seed" end
+  end
  end
  for _,r in ipairs(records) do
   if r.kind=="salt" then r.role="raw"
-  elseif r.kind=="cold" then r.role="cold"
+  elseif r.kind=="cold" then r.role=r.role or "cold"
   elseif not r.role or r.role=="auto" then
    local best,score
    for _,k in ipairs(roles) do
@@ -83,7 +101,7 @@ local function capacity(c,e,emptyonly)
 end
 local function allowance(e,total,keep)
  if protected(e) then return 0 end
- local cat=category(e);if cat=="gear" or cat=="other" then return 0 end
+ local cat=category(e);if cat=="gear" or (cat=="other" and keep) then return 0 end
  local n=reserve[e.prefab] or (cat=="meal" and 3 or 0)
  if not keep then n=0 end
  return math.max(0,math.min(stack(e),total-n))
@@ -105,9 +123,11 @@ return function(on)
  local function inventory() return p.replica and p.replica.inventory end
  local function invrows()
   local out={};local inv=inventory()
-  for _,c in ipairs(inv and {inv,inv:GetOverflowContainer()} or {}) do
+  local function add(c)
+   if not c then return end
    for slot,e in pairs(c:GetItems() or {}) do if type(slot)=="number" and valid(e) then out[#out+1]={c=c,slot=slot,e=e} end end
   end
+  if inv then add(inv);add(inv:GetOverflowContainer()) end
   table.sort(out,function(a,b) if a.c==b.c then return a.slot<b.slot end;return a.c==inv end)
   return out
  end
@@ -250,7 +270,9 @@ return function(on)
   if c.Close then pcall(c.Close,c) end
  end
  stop=function(m)
+  local carried=S.stage and (S.stage.left or 0)>0
   S.active=false;S.pending=nil;S.phase=nil;S.stage=nil;S.work=nil;S.index=nil;S.route=nil;S.opened=nil;S.autoWait=nil
+  if carried then m=(m or "Остановлено").." • остаток в сумке" end
   run:SetString("Разгрузить");notice(m or "Остановлено");log(m or "Остановлено")
  end
  S.close=function()
@@ -266,14 +288,15 @@ return function(on)
   end end
   r.items=items;r.counts=count;r.free=math.max(0,c:GetNumSlots()-slots);r.scanned=true
  end
- local function route(cat,n,source)
+ local function route(cat,n,source,mergeOnly)
   local candidates={}
   for _,r in ipairs(S.work or {}) do
-   if r~=source and usable(r.e) and not S.bad[r.id..":"..n] and matches(r.role,cat,r.kind) and (r.scanned or S.phase=="deposit") then
-    local same,room=0,r.free or 0
-    for _,v in ipairs(r.items or {}) do if v.n==n then same=same+1;room=room+math.max(0,v.max-v.nstack) end end
-    local score=(r.role==cat and 40 or r.role=="auto" and 0 or 20)+(same>0 and 80 or 0)+(room>0 and 10 or 0)
-    candidates[#candidates+1]={r=r,score=score}
+   if r~=source and usable(r.e) and not S.badOpen[r.id] and not S.bad[r.id..":"..n] and matches(r.role,cat,r.kind) and (r.scanned or S.phase=="deposit") then
+    local same,room,stackroom=0,r.free or 0,0
+    for _,v in ipairs(r.items or {}) do if v.n==n then same=same+1;stackroom=stackroom+math.max(0,v.max-v.nstack) end end
+    room=room+stackroom
+    local score=(r.role==cat and 100 or r.role=="auto" and 0 or 40)+(same>0 and 30 or 0)+(room>0 and 10 or 0)
+    if (not r.scanned or room>0) and (not mergeOnly or (source and r.id<source.id and stackroom>0 and r.role~="auto")) then candidates[#candidates+1]={r=r,score=score} end
    end
   end
   table.sort(candidates,function(a,b) if a.score~=b.score then return a.score>b.score end;return a.r.id<b.r.id end)
@@ -294,10 +317,11 @@ return function(on)
  local function moved(src,slot,e,dest,count,kind,r,now)
   local target=dest==p and inventory() or dest.replica.container
   if not target or not src.MoveItemFromCountOfSlot or busy(src) or busy(target) then return false end
-  local before=total(e.prefab)
+  local before=total(e.prefab);local sc=0
+  if kind=="take" then for _,v in pairs(src:GetItems() or {}) do if valid(v) and v.prefab==e.prefab then sc=sc+stack(v) end end end
   local dc=dest==p and before or 0
   if dest~=p then for _,v in pairs(target:GetItems() or {}) do if valid(v) and v.prefab==e.prefab then dc=dc+stack(v) end end end
-  S.pending={kind=kind,r=r,n=e.prefab,count=count,before=before,dc=dc,deadline=now+5,at=now+.35,src=src,slot=slot,dest=dest}
+  S.pending={kind=kind,r=r,n=e.prefab,count=count,before=before,dc=dc,sc=sc,deadline=now+5,at=now+.35,src=src,slot=slot,dest=dest}
   src:MoveItemFromCountOfSlot(slot,dest,count);return true
  end
  local function pending(now)
@@ -314,7 +338,9 @@ return function(on)
    local after=total(q.n);local diff=q.kind=="take" and after-q.before or q.before-after
    local destCount=0
    if q.dest~=p then for _,v in pairs(c:GetItems() or {}) do if valid(v) and v.prefab==q.n then destCount=destCount+stack(v) end end end
-   if diff>0 and diff<=q.count and (q.kind=="take" or destCount-q.dc==diff) then
+   local sourceCount=0
+   if q.kind=="take" then for _,v in pairs(q.src:GetItems() or {}) do if valid(v) and v.prefab==q.n then sourceCount=sourceCount+stack(v) end end end
+   if diff>0 and diff<=q.count and (q.kind=="take" and q.sc-sourceCount==diff or q.kind~="take" and destCount-q.dc==diff) then
     S.pending=nil
     if q.kind=="take" then S.stage.left=diff;snapshot(q.r)
     else
@@ -370,8 +396,9 @@ return function(on)
   snapshot(r)
   local c=r.e.replica.container
   for _,q in ipairs(r.items) do
-   if not q.protected and not matches(r.role,q.cat,r.kind) then
-    local target=route(q.cat,q.n,r)
+   if not q.protected then
+    local wrong=not matches(r.role,q.cat,r.kind)
+    local target=wrong and route(q.cat,q.n,r) or (not wrong and route(q.cat,q.n,r,true))
     local e=c:GetItemInSlot(q.slot)
     if target and valid(e) and e.prefab==q.n and not protected(e) then
      local i=inventory()
@@ -382,7 +409,7 @@ return function(on)
      S.stage={n=q.n,cat=q.cat,source=r,left=0};S.route=target
      if not moved(c,q.slot,e,p,count,"take",r,now) then S.stage=nil;S.route=nil end
      return
-    else S.skipped=S.skipped+1 end
+    elseif wrong then S.skipped=S.skipped+1 end
    end
   end
   S.index=S.index+1
@@ -392,8 +419,9 @@ return function(on)
   if not r then
    assign(S.work);save();S.phase="deposit";S.index=1;S.initial=true;notice("Схема готова • разгрузка");return
   end
+  if S.badOpen[r.id] then S.index=S.index+1;return end
   local yes=requestOpen(r,now)
-  if yes==false or S.badOpen[r.id] then S.skipped=S.skipped+1;S.index=S.index+1;return elseif not yes then return end
+  if yes==false then S.badOpen[r.id]=true;S.skipped=S.skipped+1;S.index=S.index+1;return elseif not yes then return end
   snapshot(r);S.index=S.index+1;notice("Обследование: "..(S.index-1).."/"..#S.work)
  end
  start=function(mode)
@@ -406,7 +434,7 @@ return function(on)
   local work=findRecords()
   if #work==0 then notice("Сундуки не найдены");return end
   S.work=work;S.active=true;S.initial=mode=="sort";S.phase=S.initial and "scan" or "deposit";S.index=1;S.done=0;S.skipped=0;S.bad={};S.badOpen={};S.stage=nil;S.route=nil;S.pending=nil;S.lastWork=GetTime()
-  if S.initial then for _,r in ipairs(work) do r.scanned=false end end
+  for _,r in ipairs(work) do r.scanned=false;r.items=nil;r.free=nil;r.counts=nil end
   run:SetString("Стоп");notice(S.initial and "Обследование склада" or "Разгрузка")
  end
  local function setup()
@@ -419,15 +447,24 @@ return function(on)
     save();start("sort")
    end}})
  end
+ local function pickRole(r,page,index)
+  local list=r.kind=="cold" and {"cold","seed","raw","meal"} or r.kind=="salt" and {"raw"} or {"auto","wood","stone","plants","monster","craft","magic","gear","decor","other"}
+  local pages=math.ceil(#list/2);page=math.max(1,math.min(pages,page or 1))
+  local options={}
+  for j=(page-1)*2+1,math.min(#list,page*2) do local k=list[j];options[#options+1]={labels[k],function() r.role=k;save();notice(labels[k]) end} end
+  if pages>1 then options[#options+1]={"Далее "..page.."/"..pages,function() pickRole(r,page%pages+1,index) end} end
+  popup("Назначение сундука",labels[r.role] or r.role,options)
+ end
  local function listRoles(index)
   index=index or 1;local r=S.records[index]
   if not r then popup("Сундуки","Склад пока не настроен.",{});return end
   popup("Сундук "..index.."/"..#S.records,(labels[r.role] or r.role).."\n"..r.id.."\nРасположение сохранено в схеме.",{
    {"Следующий",function() listRoles(index%#S.records+1) end},
+   {"Назначение",function() pickRole(r,1,index) end},
    {"Исключить",function() table.remove(S.records,index);save();notice("Сундук исключён") end}})
  end
  local function settings()
-  popup("Настройки склада","Авто при возврате: "..(S.auto and "вкл." or "выкл.").."\nЗапас в сумке: "..(S.keep and "сохранять" or "не сохранять").."\nЭкипировка и неизвестные предметы всегда остаются в сумке.",{
+  popup("Настройки склада","Авто при возврате: "..(S.auto and "вкл." or "выкл.").."\nЗапас в сумке: "..(S.keep and "сохранять" or "не сохранять").."\nЭкипировка остаётся в сумке. Без запаса разрешено складывать и прочее.",{
    {S.auto and "Авто выкл." or "Авто вкл.",function() S.auto=not S.auto;S.away=false;S.autoWait=nil;save();notice(S.auto and "Авто при возврате" or "Авто выключено") end},
    {S.keep and "Без запаса" or "Беречь запас",function() S.keep=not S.keep;save();notice(S.keep and "Запас сохранён" or "Без запаса") end},
    {"Сундуки",function() listRoles(1) end}})
