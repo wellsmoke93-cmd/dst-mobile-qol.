@@ -1085,6 +1085,7 @@ local BP = Class(Screen, function(self)
     end
     local previousMouse=self.OnMouseButton
     self.OnMouseButton=function(screen,button,down,x,y)
+        if button==(MOUSEBUTTON_LEFT or 1000) then self.screenMouse={down=down,at=uiNow()} end
         if mouse(button,down,x,y) then return true end
         if previousMouse then return previousMouse(screen,button,down,x,y) end
     end
@@ -1120,8 +1121,13 @@ local BP = Class(Screen, function(self)
     listen("AddTouchMoveHandler",drag)
     listen("AddTouchEndHandler",endDrag)
     listen("AddTouchCancelHandler",cancel)
-    -- FrontEnd already forwards mouse-button events to this screen before the global event.
-    -- Do not register a second press/release listener for the same source.
+    -- Desktop sends the screen event first; mobile ports may only emit the global event.
+    listen("AddMouseButtonHandler",function(button,down,x,y)
+        if button~=(MOUSEBUTTON_LEFT or 1000) then return end
+        local last=self.screenMouse
+        if last and last.down==down and uiNow()-last.at<.05 then self.screenMouse=nil;return end
+        mouse(button,down,x,y)
+    end)
     listen("AddMoveHandler",function(x,y) drag("mouse",x,y) end)
     local oldStart,oldMove,oldEnd,oldCancel=self.OnTouchStart,self.OnTouchMove,self.OnTouchEnd,self.OnTouchCancel
     self.OnTouchStart=function(screen,id,x,y) if beginDrag(id,x,y) then return true end;if oldStart then return oldStart(screen,id,x,y) end end
