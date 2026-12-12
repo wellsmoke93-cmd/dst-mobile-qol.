@@ -3,7 +3,7 @@ return function(owner,B,source)
  local ns="dst_mobile_qol_r37_coop"
  local keys={"boss","mobhp","damage","beef","mountstats","buff","fire","ride","food"}
  local names={boss="Боссы",mobhp="Здоровье существ",damage="Числа урона",beef="Бифало",mountstats="Бифало верхом",buff="Эффекты",fire="Горение",ride="Езда",food="Свойства еды"}
- local legacyProbe,legacyReady,legacyClose=B.probe,B.ready,B.close
+ local legacyProbe,legacyReady,legacyClose,legacySend=B.probe,B.ready,B.close,B.send
  local uid=owner.userid
  if type(uid)~="string" or uid=="" then if TheNet.GetUserID then local ok,v=pcall(TheNet.GetUserID,TheNet);if ok then uid=v end end end
  local nonce=tostring(owner.GUID).."_"..tostring(math.floor(GetTime()*1000)).."_"..tostring(owner):gsub("[^%w]","")
@@ -60,7 +60,7 @@ return function(owner,B,source)
   if B.mode=="guest" then
    local old=guest.mask;guest.mask={};guest.state=reason;B.state=reason
    stopRevoked(old,{});refresh()
-  else guest.state=reason end
+  else guest.state=reason;if not (legacyReady and legacyReady()) then B.state=reason;refresh() end end
  end
  local function process(n,msg)
   if n==adminnonce then
@@ -103,6 +103,7 @@ return function(owner,B,source)
  rawset(_G,"MQ197_RECEIVE",incoming)
  B.ready=function() if B.mode=="guest" then return valid() and guest.state=="ready" end;return legacyReady and legacyReady() end
  B.can=function(k) if B.mode=="guest" then return B.ready() and guest.mask[k]==true end;return B.ready() end
+ B.send=function(code) if B.mode=="guest" then return false end;return legacySend and legacySend(code) or false end
  B.subscribe=function(k,on)
   if B.mode~="guest" then return false end
   if not on then if guest.state=="ready" then request("sub",k,false) end;return true end
@@ -110,14 +111,17 @@ return function(owner,B,source)
  end
  B.probe=function()
   if not valid() or B.ready() then return end
+  local admin=false;if TheNet.GetIsServerAdmin then local ok,v=pcall(TheNet.GetIsServerAdmin,TheNet);admin=ok and v end
+  if B.mode~="guest" and admin and legacyProbe then legacyProbe();return end
   if B.mode=="guest" or registered then
    if guest.state=="checking" and GetTime()-guest.lastHello<4 then return end
    guest.state="checking";guest.lastHello=GetTime();B.state="checking";request("hello");refresh()
   elseif legacyProbe then legacyProbe() end
  end
  local function remote(code)
-  if not valid() or type(uid)~="string" or uid=="" or not TheNet.SendRemoteExecute then return false end
+  if not valid() or type(uid)~="string" or uid=="" then return false end
   if TheWorld.ismastersim then local f,e=loadstring(code);if not f then log(e);return false end;local ok,v=pcall(f);if not ok then log(tostring(v)) end;return ok end
+  if not TheNet.SendRemoteExecute then return false end
   local x,y,z=owner.Transform:GetWorldPosition();local ok,e=pcall(TheNet.SendRemoteExecute,TheNet,code,x,z);if not ok then log(tostring(e)) end;return ok
  end
  local function quoted(v) return string.format("%q",v or "") end
@@ -129,7 +133,7 @@ return function(owner,B,source)
   if not allowed[mode] or (mode=="feature" and not names[key]) then return false end
   if (mode=="allow" or mode=="revoke") and (type(id)~="string" or #id>96 or id=="") then return false end
   if B.adminPending then log("Предыдущий запрос ещё не подтверждён");return false end
-  B.adminPending=GetTime();local args=quoted(uid)..","..quoted(mode)..","..quoted(id)..","..quoted(key)..","..tostring(on==true)..","..quoted(adminnonce)
+  B.adminPending=GetTime();B.stageCounter=(B.stageCounter or 0)+1;local args=quoted(uid)..","..quoted(mode)..","..quoted(id)..","..quoted(key)..","..tostring(on==true)..","..quoted(adminnonce)
   if B.admin then
    if not remote("local s=rawget(_G,'MQ197_SERVICE');if s then s.configure("..args..") end") then B.adminPending=nil;return false end;return true
   end
@@ -138,10 +142,10 @@ return function(owner,B,source)
    local ok,e=pcall(function() local s=rawget(_G,"MQ197_SERVICE") or assert(loadstring(source))()(uid);s.configure(uid,mode,id,key,on,adminnonce) end)
    if not ok then log(tostring(e));B.adminPending=nil end;return ok
   end
-  local stage=nonce.."_stage";local chunks={};for i=1,#source,1400 do chunks[#chunks+1]=source:sub(i,i+1399) end
+  local stage=nonce.."_stage"..B.stageCounter;local chunks={};for i=1,#source,1400 do chunks[#chunks+1]=source:sub(i,i+1399) end
   local head="local h;for _,p in ipairs(AllPlayers or {}) do if p.userid=="..quoted(uid).." then h=p;break end end;if not h then return end;"
   local function sendpart(i)
-   if not valid() or not B.adminPending then return end
+   if not valid() or not B.adminPending or stage~=nonce.."_stage"..B.stageCounter then return end
    local code
    if i<=#chunks then
     code=head.."local t=h._mq197stage;if not t or t.id~="..quoted(stage).." then t={id="..quoted(stage)..",parts={}};h._mq197stage=t end;t.parts["..i.."]="..quoted(chunks[i])
@@ -166,13 +170,20 @@ return function(owner,B,source)
    {text=v.allowed and "Отозвать" or "Разрешить",fn=function() command(v.allowed and "revoke" or "allow",v.uid) end},
    {text="Следующий",fn=function() players(page%#a.players+1) end}})
  end
+ local function access()
+  popup("Режим доступа","Выбери, кому разрешены серверные показатели.",{
+   {text="Всем",fn=function() command("all") end},{text="Выбранным",fn=function() command("selected") end},{text="Выключить",fn=function() command("off") end}})
+ end
+ local function settings()
+  popup("Настройки доступа","Изменения вступают в силу после ответа сервера.",{{text="Игроки",fn=function() players() end},{text="Функции",fn=function() features() end}})
+ end
  B.open=function()
   if not hostable() then
    popup("Совместная игра",B.mode=="guest" and B.ready() and "Сервер разрешил персональные показатели. Включай их в обычном меню." or "Хост должен разрешить QoL. Приватный канал не заменяется общим чатом.",{{text="Подключиться",fn=B.probe}});return
   end
   local a=B.admin;local labels={all="Все игроки",selected="Выбранные игроки",off="Выключено"}
   popup("Совместная игра",a and ("Доступ: "..(labels[a.mode] or a.mode).."\nПодключено QoL: "..(function() local n=0;for _,v in ipairs(a.players) do if v.connected then n=n+1 end end;return n end)()) or "Серверный режим ещё не подтверждён.",{
-   {text="Всем",fn=function() command("all") end},{text="Выбранным",fn=function() command("selected") end},{text="Выключить",fn=function() command("off") end},{text="Игроки",fn=function() players() end},{text="Функции",fn=function() features() end},{text="Обновить",fn=function() command("status") end}})
+   {text="Режим",fn=access},{text="Настройки",fn=settings},{text="Обновить",fn=function() command("status") end}})
  end
  rawset(_G,"MQ197_SHARE",command)
  rawset(_G,"MQ197_COOP",B.open)
