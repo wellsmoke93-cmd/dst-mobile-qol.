@@ -82,9 +82,11 @@ return function(owner,B,source)
     B.mode="guest"
    end
    guest.mask=parseMask(m);guest.state="ready";B.state="ready";guest.last=GetTime()
+   local changed=false;for _,k in ipairs(keys) do if old[k]~=guest.mask[k] then changed=true;break end end
    stopRevoked(old,guest.mask)
-   if first and B.onready then pcall(B.onready) end
-   refresh();return
+   if first and B.onready then pcall(B.onready)
+   elseif changed and B.onpermissions then pcall(B.onpermissions,old,guest.mask) end
+   if first or changed then refresh() end;return
   end
   if B.mode=="guest" and guest.state=="ready" then
    local key=msg:match("^M5X:([^:]+):") or (msg:sub(1,4)=="M4F:" and "beef")
@@ -195,10 +197,13 @@ return function(owner,B,source)
   if guest.state=="checking" and now-guest.lastHello>=4 then
    guest.state="failed"
    if B.mode=="guest" then guestLost("failed")
-   elseif legacyProbe and not B.ready() then B.state="idle";legacyProbe() end
+   elseif legacyProbe and not B.ready() and not guest.legacyTried then guest.legacyTried=true;B.state="idle";legacyProbe()
+   elseif not B.ready() then B.state="failed";refresh() end
   elseif B.mode=="guest" and guest.state=="ready" then
    if now-guest.last>15 then guestLost("failed")
    elseif now-guest.lastHello>=5 then guest.lastHello=now;request("hello") end
+  elseif registered and not B.ready() and (guest.state=="failed" or guest.state=="denied") and now-guest.lastHello>=15 and B.state~="checking" then
+   B.probe()
   end
  end)
  B.close=function()
