@@ -6,6 +6,8 @@ on:
       - 'qol_v196_audited.lua'
       - 'qol_v197_multiplayer.lua'
       - 'qol_v198_garden_kitchen.lua'
+      - 'qol_v199_bugfix.lua'
+      - '*_r39.lua'
       - '*_r38.lua'
       - 'coop_*_r37.lua'
   workflow_dispatch:
@@ -25,7 +27,9 @@ jobs:
           python3 - <<'PY'
           import re, subprocess, pathlib, tempfile, urllib.request, json
           root = pathlib.Path(tempfile.mkdtemp())
-          release = pathlib.Path("qol_v198_garden_kitchen.lua")
+          release = pathlib.Path("qol_v199_bugfix.lua")
+          if not release.exists():
+              release = pathlib.Path("qol_v198_garden_kitchen.lua")
           if not release.exists():
               release = pathlib.Path("qol_v197_multiplayer.lua")
           if not release.exists():
@@ -232,7 +236,7 @@ jobs:
               '''
               (root/"test_guest.lua").write_text(client_test)
               subprocess.run(["lua5.1",str(root/"test_guest.lua"),str(root/"mq197_client.lua")],check=True)
-          if release.name == "qol_v198_garden_kitchen.lua":
+          if release.name in ("qol_v198_garden_kitchen.lua", "qol_v199_bugfix.lua"):
               farm = (root/"mq187_plant.lua").read_text()
               kitchen = (root/"mq187_kitchen.lua").read_text()
               assert "view==4" in farm and "candidates[#candidates+1]='seeds'" in farm
@@ -244,4 +248,11 @@ jobs:
               assert "math.min(100,x.qty" not in kitchen
               assert "До 10 казанов" not in source
               print("PASS R38 contract: complete seed catalogue, manual selection, 1/3/6 pots, total 40 cooking cycles")
+          if release.name == "qol_v199_bugfix.lua":
+              assert "S.selected and not S.choice" in kitchen
+              assert 'Партия прервана:' in kitchen
+              assert "Q[k..'root']==owner" in farm
+              assert "keepCrop=candidates[chosen]" in farm
+              assert "SetTruncatedString(" not in kitchen and "SetTruncatedString(" not in farm
+              print("PASS R39 regression guards")
           PY
