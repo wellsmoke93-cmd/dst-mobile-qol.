@@ -99,6 +99,7 @@ local Menu=Class(Screen,function(self,owner,legacy)
   row.remove=button(row.root,287,0,152,56,"Удалить",function() if row.key then self:Change(row.key,"remove") end end)
  end
  self.msg=label(r,80,-218,800,37,22,"Загрузка настроек...")
+ button(r,-395,-260,174,36,"Другие команды",function() self:OpenLegacy() end)
  self.prev=button(r,-130,-260,98,36,"‹",function() self.page=math.max(1,self.page-1);self:Refresh() end)
  self.pgt=label(r,0,-260,130,38,22,"1 / 1")
  self.next=button(r,130,-260,98,36,"›",function() self.page=self.page+1;self:Refresh() end)
@@ -175,11 +176,16 @@ function Menu:Change(k,mode)
   if on then first={"mw_macro_off",bb};second={"mw_macro",aa} else first={"mw_macro",aa};second={"mw_macro_off",bb} end
   local encoded,backup=pcall(function() return require("json").encode({macro=a,off=b}) end)
   if not encoded or type(backup)~="string" then finish(false,"Не удалось сформировать резервную копию");return end
-  write("mq64_macro_backup",backup,function(saved)
+  local function put(k,v,cb)
+   if get("MQ64_MACRO_LOCK")~=token or ThePlayer~=token.owner then finish(false,"Сменился игрок; запись остановлена");return end
+   token.inflight=true
+   write(k,v,function(saved) token.inflight=false;cb(saved) end)
+  end
+  put("mq64_macro_backup",backup,function(saved)
    if not saved then finish(false,"Действие применено; резервная запись не подтверждена");return end
-   write(first[1],first[2],function(x)
+   put(first[1],first[2],function(x)
     if not x then finish(false,"Действие применено; запись не подтверждена");return end
-    write(second[1],second[2],function(y)
+    put(second[1],second[2],function(y)
      if y then self.saved=state(aa,bb);finish(true,on and "Модуль включён" or mode=="remove" and "Модуль удалён" or "Модуль остановлен")
      else finish(false,"Действие применено; макрос записан частично");if self:Alive() then self:Load() end end
     end)
@@ -191,6 +197,10 @@ function Menu:Close() if TheFrontEnd:GetActiveScreen()==self then TheFrontEnd:Po
 function Menu:OpenHUD()
  if self.busy or get("MQ64_MACRO_LOCK") or get("MQ4_HUD_SAVING") then self:Msg("Дождись сохранения");return end
  local f=get("MQ202_EDIT");if not f then self:Msg("Редактор недоступен");return end;self:Close();f()
+end
+function Menu:OpenLegacy()
+ if self.busy or get("MQ64_MACRO_LOCK") or get("MQ4_HUD_SAVING") then self:Msg("Дождись сохранения");return end
+ local f=self.legacy;if not f then self:Msg("Недоступно");return end;self:Close();f()
 end
 function Menu:Tools()
  if self.busy or get("MQ64_MACRO_LOCK") then self:Msg("Дождись сохранения");return end
@@ -219,7 +229,7 @@ function Menu:Tools()
   {"Бой: авто-скрытие",function() local on=call("MQ47_COMBAT");local ok,msg=call("MQ47_COMBAT",not on);self:Msg(msg or "Режим боя изменён") end},
   {"Диагностика",function() call("MQ193_DIAG") end},
   {"Совместная игра",function() call("MQ197_COOP") end},
-  {"Все команды / Макросы",function() local f=self.legacy;self:Close();if f then f() end end},
+  {"Все команды / Макросы",function() self:OpenLegacy() end},
   {"Назад",function() end}
  })
 end
@@ -233,7 +243,7 @@ function Menu:OnDestroy()
 end
 return function(owner,legacy)
  if not owner or not owner:IsValid() or not owner.HUD or TheFrontEnd:GetActiveScreen()~=owner.HUD then return false end
- local lock=get("MQ64_MACRO_LOCK");if type(lock)=="table" and lock.owner and lock.owner~=owner then rawset(_G,"MQ64_MACRO_LOCK",nil);lock=nil end
+ local lock=get("MQ64_MACRO_LOCK");if type(lock)=="table" and lock.owner and lock.owner~=owner and not lock.inflight then rawset(_G,"MQ64_MACRO_LOCK",nil);lock=nil end
  if valid(get("MW_CSS_INSTANCE")) or valid(get("MW_BP_SCREEN")) or get("MQ4_BOOT_TOKEN") or lock then return false end
  local m
  local ok,e=pcall(function() m=Menu(owner,legacy);rawset(_G,"MW_CSS_INSTANCE",m);TheFrontEnd:PushScreen(m);m:Load() end)
