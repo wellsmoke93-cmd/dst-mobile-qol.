@@ -820,8 +820,18 @@ local function ensureApplyInMacro(cb)
             return
         end
         table.insert(lines, pos or (#lines + 1), APPLY_SNIPPET)
+        local function put(k,v,fn)
+            if rawget(_G,"MQ64_MACRO_LOCK")~=token or ThePlayer~=token.owner then cb("error","сменился игрок");return end
+            token.inflight=true
+            local settled=false
+            local function finish(ok)
+                if settled then return end;settled=true;token.inflight=false;fn(ok)
+            end
+            local ok=pcall(TheSim.SetPersistentString,TheSim,k,v,false,finish)
+            if not ok then finish(false) end
+        end
         local function write()
-            TheSim:SetPersistentString("mw_macro", table.concat(lines, NL), false, function(written)
+            put("mw_macro", table.concat(lines, NL), function(written)
                 if cb then
                     if written==false then cb("error","запись макроса не подтверждена")
                     else cb(#found == 0 and "added" or "updated","макрос сохранён") end
@@ -829,7 +839,7 @@ local function ensureApplyInMacro(cb)
             end)
         end
         if s ~= "" then
-            TheSim:SetPersistentString("mw_macro_sv",s,false,function(saved)
+            put("mw_macro_sv",s,function(saved)
                 if saved==false then if cb then cb("error","не удалось сохранить резервную копию") end;return end
                 write()
             end)
@@ -1242,7 +1252,11 @@ local BP = Class(Screen, function(self)
             MW_ApplyPos()
             self:Rescan()
     end
-    periodic(.2,function() if waitingReady then ready() end end)
+    periodic(.2,function()
+        if waitingReady then ready() end
+        if self.rescanRetry and uiNow()>=self.rescanRetry then self.rescanRetry=false;self:Rescan() end
+        if self.ready and not self.saving and not self.dragState and #self.targets>0 and not self:Current() then self:Rescan() end
+    end)
     if rawget(_G,"MQ4_HUD_CACHE_READY") then ready() else loadPos(function()
         loadScale(function()
             if not self.inst or not self.inst:IsValid() then return end
@@ -1341,7 +1355,8 @@ function BP:Rescan()
     if self.clearDrag then self.clearDrag() end
     local requested=rawget(_G,"MQ202_EDIT_TARGET")
     rawset(_G,"MQ202_EDIT_TARGET",nil)
-    local oldLabel = requested or (self:Current() and self:Current().label)
+    local previous=self.targets and self.targets[self.index]
+    local oldLabel = requested or (previous and previous.label)
     local keep = self:Current() and self:Current().widget
     self.targets = collect({ includeChat = self.chatOn })
     for _,v in ipairs(self.targets) do local d=self.dirty[v.label];if d and d.w~=v.widget then d.w=v.widget;safe(function() v.widget:SetPosition(d.x,d.y);if d.m then setScaleOn(v.widget,baseOf(v.label,v.widget)*d.m);v.widget.MW_mult=d.m end;applyAlpha(v.label,v.widget,d.a) end) end end
@@ -1351,15 +1366,9 @@ function BP:Rescan()
             if v.label == oldLabel or (not requested and v.widget == keep) then self.index = i break end
         end
     end
-    if #self.targets == 0 and self.inst then
-        self.inst:DoTaskInTime(0.15, function()
-            if not self.inst or not self.inst:IsValid() then return end
-            self.targets = collect({ includeChat = self.chatOn })
-            self.index = 1
-            self:Update()
-            self.posText:SetString("Найдено элементов: "..#self.targets)
-        end)
-    end
+    -- Retry only once through the frontend's clock, never a gameplay task while paused.
+    if #self.targets==0 and self.rescanRetry==nil then self.rescanRetry=(self.uiNow and self.uiNow() or GetTime())+.2
+    elseif #self.targets>0 then self.rescanRetry=nil end
     self:Update()
     self.posText:SetString("Найдено элементов: "..#self.targets..(self.chatOn and " • чат" or ""))
 end
