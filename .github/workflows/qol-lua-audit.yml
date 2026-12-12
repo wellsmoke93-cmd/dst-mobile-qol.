@@ -8,6 +8,9 @@ on:
       - 'qol_v198_garden_kitchen.lua'
       - 'qol_v199_bugfix.lua'
       - 'qol_v200_warehouse.lua'
+      - 'qol_v201_warehouse_fix.lua'
+      - '*_r41.lua'
+      - 'tests/warehouse_r41.lua'
       - '*_r40.lua'
       - 'tests/warehouse_r40.lua'
       - '*_r39.lua'
@@ -30,7 +33,9 @@ jobs:
           python3 - <<'PY'
           import re, subprocess, pathlib, tempfile, urllib.request, json
           root = pathlib.Path(tempfile.mkdtemp())
-          release = pathlib.Path("qol_v200_warehouse.lua")
+          release = pathlib.Path("qol_v201_warehouse_fix.lua")
+          if not release.exists():
+              release = pathlib.Path("qol_v200_warehouse.lua")
           if not release.exists():
               release = pathlib.Path("qol_v199_bugfix.lua")
           if not release.exists():
@@ -96,7 +101,7 @@ jobs:
           print("PASS generated menu, editor and native macro parts")
           '''
           (root/"test_menu.lua").write_text(test)
-          subprocess.run(["lua5.1",str(root/"test_menu.lua"),str(root/"pack.lua"),str(root/"mq187_menu.lua"),str(root/"mq187_mover.lua"),"R40" if release.name=="qol_v200_warehouse.lua" else "old"],check=True)
+          subprocess.run(["lua5.1",str(root/"test_menu.lua"),str(root/"pack.lua"),str(root/"mq187_menu.lua"),str(root/"mq187_mover.lua"),"R40" if release.name in ("qol_v200_warehouse.lua","qol_v201_warehouse_fix.lua") else "old"],check=True)
           bridge_test = r'''
           local clock=0
           GetTime=function() return clock end
@@ -241,7 +246,7 @@ jobs:
               '''
               (root/"test_guest.lua").write_text(client_test)
               subprocess.run(["lua5.1",str(root/"test_guest.lua"),str(root/"mq197_client.lua")],check=True)
-          if release.name in ("qol_v198_garden_kitchen.lua", "qol_v199_bugfix.lua"):
+          if release.name in ("qol_v198_garden_kitchen.lua", "qol_v199_bugfix.lua", "qol_v200_warehouse.lua", "qol_v201_warehouse_fix.lua"):
               farm = (root/"mq187_plant.lua").read_text()
               kitchen = (root/"mq187_kitchen.lua").read_text()
               assert "view==4" in farm and "candidates[#candidates+1]='seeds'" in farm
@@ -253,7 +258,7 @@ jobs:
               assert "math.min(100,x.qty" not in kitchen
               assert "До 10 казанов" not in source
               print("PASS R38 contract: complete seed catalogue, manual selection, 1/3/6 pots, total 40 cooking cycles")
-          if release.name == "qol_v199_bugfix.lua":
+          if release.name in ("qol_v199_bugfix.lua", "qol_v200_warehouse.lua", "qol_v201_warehouse_fix.lua"):
               assert "S.selected and not S.choice" in kitchen
               assert 'Партия прервана:' in kitchen
               assert "Q[k..'root']==owner" in farm
@@ -262,4 +267,6 @@ jobs:
               print("PASS R39 regression guards")
           if release.name == "qol_v200_warehouse.lua":
               subprocess.run(["lua5.1","tests/warehouse_r40.lua",str(root/"mq200_store.lua")],check=True)
+          if release.name == "qol_v201_warehouse_fix.lua":
+              subprocess.run(["lua5.1","tests/warehouse_r41.lua",str(root/"mq200_store.lua")],check=True)
           PY
