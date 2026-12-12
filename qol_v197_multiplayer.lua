@@ -1744,6 +1744,16 @@ local function launch()
     end
     local screen=rawget(_G,"MW_CSS_INSTANCE");if screen and screen.inst and screen.inst:IsValid() then pcall(screen.Refresh,screen) end
    end
+   bridge.onpermissions=function(old,new)
+    if ThePlayer~=p or not p:IsValid() then return end
+    local live=rawget(_G,"MQ4_IS_ON")
+    for _,k in ipairs({"boss","mobhp","beef","damage","buff","fire","ride","mountstats","food"}) do
+     if new[k] and not old[k] and (pending[k] or (k=="food" and live(k))) then
+      pending[k]=nil;local yes,why=pcall(rawget(_G,"MQ4_APPLY_NOW"),k,true)
+      if not yes then local log=rawget(_G,"MQ193_LOG");if log then log("Совместная игра",k..": "..tostring(why)) end end
+     end
+    end
+   end
    if bridge.probe then bridge.probe() end
    rawset(_G,"MW_CSS_OPENING",false);apply("menu")
   end)
@@ -1757,7 +1767,7 @@ local token={}
 rawset(_G,"MQ4_BOOT_TOKEN",token)
 local base="https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./"
 local modules={
- {"mq197_client","62c69fad04b62f06c86d0f51cca832418387ccf3/coop_client_r37.lua"},
+ {"mq197_client","fc74795787a41698cffbd067030693830939016e/coop_client_r37.lua"},
  {"mq197_server","bfea89d9dfad23a680b981a4b2c1a3bd61798a46/coop_server_r37.lua"},
  {"mq192_bridge","0e827f7cbea5fac3e32d6231cea9d01a657c7642/private_bridge_r32.lua"},
  {"mq187_client","4de519ce23aba8abc2128216224cd2524d418b64/client_qol_r36.lua"},
