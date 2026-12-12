@@ -65,8 +65,10 @@ local function button(root,x,y,w,h,s,fn)
 end
 local function enabled(b,on) if b._mqEnabled==on then return end;b._mqEnabled=on;if on then b:Enable() else b:Disable() end end
 local function read(k,cb)
- local ok=pcall(TheSim.GetPersistentString,TheSim,k,function(yes,s) cb(yes and type(s)=="string" and s or "") end)
- if not ok then cb(nil) end
+ local done=false
+ local function finish(v) if done then return end;done=true;cb(v) end
+ local ok=pcall(TheSim.GetPersistentString,TheSim,k,function(yes,s) finish(yes and type(s)=="string" and s or "") end)
+ if not ok then finish(nil) end
 end
 local function write(k,s,cb)
  local done=false
@@ -75,7 +77,7 @@ local function write(k,s,cb)
 end
 local Menu=Class(Screen,function(self,owner,legacy)
  Screen._ctor(self,"QoLNativeMenu")
- self.owner,self.legacy=owner,legacy;self.group=math.max(1,math.min(#groups,tonumber(get("MQ4_LAST_GROUP")) or 1));self.page=1;self.saved={};self.ready=false;self.rows={};self.tabs={}
+ self.owner,self.legacy=owner,legacy;self.group=math.max(1,math.min(#groups,tonumber(get("MQ4_LAST_GROUP")) or 1));self.page=1;self.saved={};self.ready=false;self.readAt=now();self.rows={};self.tabs={}
  self.root=self:AddChild(Widget("QoLMenuRoot"));local r=self.root
  r:SetHAnchor(ANCHOR_MIDDLE);r:SetVAnchor(ANCHOR_MIDDLE);r:SetScaleMode(SCALEMODE_PROPORTIONAL)
  box(r,0,0,1000,556)
@@ -116,7 +118,8 @@ function Menu:OnUpdate(dt)
  Menu._base.OnUpdate(self,dt)
  if not self:Alive() then return true end
  local t=now();if not self.nextUI or t>=self.nextUI then self.nextUI=t+.25;self:Fit();self:Refresh()
-  if self.busy and t-self.busy.at>12 then self:Msg("Нет подтверждения записи. Можно закрыть меню; повторная запись заблокирована.") end
+  if self.busy and t-self.busy.at>12 then self:Msg("Нет подтверждения записи. Можно закрыть меню; повторная запись заблокирована.")
+  elseif not self.ready and t-self.readAt>12 then self:Msg("Нет ответа при чтении макросов. Закрой и открой меню.") end
  end
  return true
 end
@@ -140,7 +143,7 @@ function Menu:Refresh()
  end
 end
 function Menu:Load()
- local owner=self.owner;local stamp={};self.readStamp=stamp
+ local owner=self.owner;local stamp={};self.readStamp=stamp;self.readAt=now();self.ready=false
  read("mw_macro",function(a)
   if not self:Alive() or self.readStamp~=stamp then return end
   read("mw_macro_off",function(b)
@@ -151,13 +154,13 @@ function Menu:Load()
  end)
 end
 function Menu:Change(k,mode)
- if not self:Alive() or self.busy or not self.ready or get("MQ64_MACRO_LOCK") then return end
+ if not self:Alive() or self.busy or not self.ready or get("MQ64_MACRO_LOCK") or get("MQ4_HUD_SAVING") or get("MQ4_BOOT_TOKEN") then return end
  local live=call("MQ4_IS_ON",k)==true;local on=mode~="remove" and not live
  if on and call("MQ4_AVAILABLE",k)==false then call("MQ192_PROBE");self:Msg("Проверяется связь");return end
  if mode=="remove" then
   if self.armed~=k or now()>(self.armUntil or 0) then self.armed=k;self.armUntil=now()+4;self:Msg("Подтверди удаление повторным нажатием");return end
  end
- self.armed=nil;local token={at=now()};self.busy=token;rawset(_G,"MQ64_MACRO_LOCK",token);self:Refresh()
+ self.armed=nil;local token={at=now(),owner=self.owner};self.busy=token;rawset(_G,"MQ64_MACRO_LOCK",token);self:Refresh()
  local function finish(ok,s)
   if get("MQ64_MACRO_LOCK")==token then rawset(_G,"MQ64_MACRO_LOCK",nil) end
   self.busy=nil
@@ -170,7 +173,8 @@ function Menu:Change(k,mode)
   local aa,bb=edit(a,k,on),edit(b,k,not on and mode~="remove")
   local first,second
   if on then first={"mw_macro_off",bb};second={"mw_macro",aa} else first={"mw_macro",aa};second={"mw_macro_off",bb} end
-  local backup=require("json").encode({macro=a,off=b})
+  local encoded,backup=pcall(function() return require("json").encode({macro=a,off=b}) end)
+  if not encoded or type(backup)~="string" then finish(false,"Не удалось сформировать резервную копию");return end
   write("mq64_macro_backup",backup,function(saved)
    if not saved then finish(false,"Действие применено; резервная запись не подтверждена");return end
    write(first[1],first[2],function(x)
@@ -190,18 +194,34 @@ function Menu:OpenHUD()
 end
 function Menu:Tools()
  if self.busy or get("MQ64_MACRO_LOCK") then self:Msg("Дождись сохранения");return end
- local popup=require("screens/redux/popupdialog")
- local function action(fn)
-  return function() TheFrontEnd:PopScreen();if self:Alive() then fn() end end
+ local function modal(title,rows)
+  local m=Screen("QoLNativeOptions");local r=m:AddChild(Widget("QoLModalRoot"))
+  r:SetHAnchor(ANCHOR_MIDDLE);r:SetVAnchor(ANCHOR_MIDDLE);r:SetScaleMode(SCALEMODE_PROPORTIONAL)
+  local h=math.max(280,100+#rows*59)
+  box(r,0,0,590,h);label(r,0,h/2-29,550,48,30,title)
+  local function close() if TheFrontEnd:GetActiveScreen()==m then TheFrontEnd:PopScreen(m) end end
+  for i,q in ipairs(rows) do local fn=q[2];button(r,0,h/2-82-(i-1)*59,536,49,q[1],function() close();if self:Alive() then fn() end end) end
+  local base=m.OnBecomeActive;m.OnBecomeActive=function(screen)
+   if base then base(screen) end
+   r:SetScale(1,1,1);local sw,sh=TheSim:GetScreenSize();local sc=r:GetWorldScale()
+   if sc and sw and sh and math.abs(sc.x)>.001 and math.abs(sc.y)>.001 then local f=math.min(1,sw*.92/(590*math.abs(sc.x)),sh*.92/(h*math.abs(sc.y)));r:SetScale(f,f,f) end
+  end
+  local old=m.OnControl;m.OnControl=function(screen,c,down) if c==CONTROL_CANCEL or c==CONTROL_MENU_BACK then if not down then close() end;return true end;return old(screen,c,down) end
+  TheFrontEnd:PushScreen(m)
  end
- local rows={
- {text="Профиль HUD",cb=action(function() local f=get("MQ47_PROFILE");local p=get("MQ47_HUD_STATUS");local n=p and p() or "Smart";local map={minimal="smart",smart="advanced",advanced="custom",custom="minimal"};local nextMode=map[tostring(n):lower()] or "smart";if f then local ok,msg=f(nextMode);self:Msg(msg or nextMode) end end)},
- {text="Диагностика",cb=action(function() call("MQ193_DIAG") end)},
- {text="Совместная игра",cb=action(function() call("MQ197_COOP") end)},
- {text="Все команды / Макросы",cb=action(function() local f=self.legacy;self:Close();if f then f() end end)},
- {text="Назад",cb=action(function() end)}
- }
- TheFrontEnd:PushScreen(popup("Настройки","Профиль, связь и дополнительные команды",rows))
+ local function profiles()
+  local rows={}
+  for _,q in ipairs({{"minimal","Minimal"},{"smart","Smart"},{"advanced","Advanced"},{"custom","Custom"}}) do local k=q[1];rows[#rows+1]={q[2],function() local ok,msg=call("MQ47_PROFILE",k);self:Msg(msg or k) end} end
+  rows[#rows+1]={"Назад",function() end};modal("Профиль HUD",rows)
+ end
+ modal("Настройки",{
+  {"Профиль HUD",profiles},
+  {"Бой: авто-скрытие",function() local on=call("MQ47_COMBAT");local ok,msg=call("MQ47_COMBAT",not on);self:Msg(msg or "Режим боя изменён") end},
+  {"Диагностика",function() call("MQ193_DIAG") end},
+  {"Совместная игра",function() call("MQ197_COOP") end},
+  {"Все команды / Макросы",function() local f=self.legacy;self:Close();if f then f() end end},
+  {"Назад",function() end}
+ })
 end
 function Menu:OnControl(c,down)
  if c==CONTROL_CANCEL or c==CONTROL_MENU_BACK then if not down then self:Close() end;return true end
@@ -213,7 +233,8 @@ function Menu:OnDestroy()
 end
 return function(owner,legacy)
  if not owner or not owner:IsValid() or not owner.HUD or TheFrontEnd:GetActiveScreen()~=owner.HUD then return false end
- if valid(get("MW_CSS_INSTANCE")) or valid(get("MW_BP_SCREEN")) or get("MQ4_BOOT_TOKEN") or get("MQ64_MACRO_LOCK") then return false end
+ local lock=get("MQ64_MACRO_LOCK");if type(lock)=="table" and lock.owner and lock.owner~=owner then rawset(_G,"MQ64_MACRO_LOCK",nil);lock=nil end
+ if valid(get("MW_CSS_INSTANCE")) or valid(get("MW_BP_SCREEN")) or get("MQ4_BOOT_TOKEN") or lock then return false end
  local m
  local ok,e=pcall(function() m=Menu(owner,legacy);rawset(_G,"MW_CSS_INSTANCE",m);TheFrontEnd:PushScreen(m);m:Load() end)
  if not ok then
