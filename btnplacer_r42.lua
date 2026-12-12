@@ -827,6 +827,7 @@ local BP = Class(Screen, function(self)
     self.root:SetScaleMode(SCALEMODE_PROPORTIONAL)
     local sw, sh = TheSim:GetScreenSize()
     local fit = .90
+    fit=math.min(fit,math.max(.45,sh/720),math.max(.45,sw/900))
     self.root:SetScale(fit)
     self.uiFit, self.sw, self.sh = fit, sw, sh
 
@@ -951,13 +952,15 @@ end
 
 -- Full rescan of widget list (does not move anything)
 function BP:Rescan()
-    local oldLabel = self:Current() and self:Current().label
+    local requested=rawget(_G,"MQ202_EDIT_TARGET")
+    rawset(_G,"MQ202_EDIT_TARGET",nil)
+    local oldLabel = requested or (self:Current() and self:Current().label)
     local keep = self:Current() and self:Current().widget
     self.targets = collect({ includeChat = self.chatOn })
     self.index = 1
     if oldLabel then
         for i, v in ipairs(self.targets) do
-            if v.label == oldLabel or v.widget == keep then self.index = i break end
+            if v.label == oldLabel or (not requested and v.widget == keep) then self.index = i break end
         end
     end
     if #self.targets == 0 and self.inst then
@@ -1214,8 +1217,9 @@ function BP:Nudge(dx, dy)
     end
     local scale = 1
     safe(function()
-        local s = w.parent:GetScale()
-        if s and s.x and math.abs(s.x) > .0001 then scale = s.x end
+        local parent=w.parent
+        local s=parent.GetWorldScale and parent:GetWorldScale() or parent:GetScale()
+        if s and s.x and math.abs(s.x) > .0001 then scale = math.abs(s.x) end
     end)
     local step = STEPS[self.stepIndex]
     local ok = pcall(function() w:SetPosition(p.x + dx * step / scale, p.y + dy * step / scale) end)
