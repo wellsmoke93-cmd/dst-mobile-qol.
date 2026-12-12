@@ -1782,7 +1782,7 @@ local modules={
  {"mq187_client","9d3939ef9cf10dc29f1e3f03b59a2fc439a8cc52/client_qol_r38.lua"},
  {"mq187_farm","73dcb8f5702b7b52270e41db5d75c8465cb9cdc1/farm_warly_r38.lua"},
  {"mq187_plant","9a7c4d758e8b7364e240a4ea2f6a7aaa4c3706b9/farm_plant_smart_r39.lua"},
- {"mq187_kitchen","5026cefe7b532ee60eaaee22f52953247dc1c617/smart_kitchen_r39.lua"},
+ {"mq187_kitchen","0589325b81dfe6582fac3fc4bf5cb2a82f85afbd/smart_kitchen_r39.lua"},
  {"mq187_mover","1478792ab30074d09c2c684763cbee4100ff327c/btnplacer_r38.lua"},
   {"mq187_menu","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/c7607434e83bcad1b2d4f6aade5b5b35ff132fd9/commandscreen.lua"},
  {"mq191_catalog","https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/c7607434e83bcad1b2d4f6aade5b5b35ff132fd9/contents.json"},
