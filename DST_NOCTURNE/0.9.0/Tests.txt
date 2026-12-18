@@ -1,0 +1,23 @@
+262322 4509ecbbf6a8c5a9cc25530976fc849a1e6dbf90b54df27abe01190f71e0ad74
+Lua 5.1 syntax OK 30
+auto: 9 commands x host/guest OK
+Exclusive kitchen, pause generation, manual movement, pins, stale callback OK
+Camera, snow, seasonal kit, reminder, music, host sandbox, ledger OK
+farm: host till 5 layouts, season rejection, pins, 4+4 reserve, tend, journal, harvest, guest timeout OK
+farm: custom masks, preset round trip, 3+3+3 pair, stale plan rejection OK
+heroes: nine panels, protected watches, guest limits, pause and cleanup OK
+Обзор: 12 команд, общий поиск, таймеры, пауза, шкалы, разрешение и отзыв доступа, устаревшие данные, очистка — успешно
+NOCTURNE · Настройки повреждены, загружены стандартные
+NOCTURNE · Ошибка записи
+NOCTURNE · Настройки повреждены, загружены стандартные
+Panels	69
+NOCTURNE · проверьте установку
+Panels	69
+Installer, rollback on failure, two roles, reload, cache rejection, ghost, world change, cleanup OK
+Кухня: 5 команд, очередь, резерв, пауза, 2 казана, отказ переноса • хост OK
+Кухня: 5 команд, очередь, резерв, пауза, 2 казана, отказ переноса • гость OK
+Core synthetic | 160000 requests -> 10000 scans | 0.153 CPU s | 0.7 KiB after GC | paused scans 0
+PASS route + range (8), restoration, touch guards
+store: checks passed, transfers=7, inspections=1
+ui: PASS | 7 screen sizes, 1000 redraws (0 new widgets), touch drag, bounds, undo, profiles, lifecycle
+LAN installer loopback, command check and Lua compile OK

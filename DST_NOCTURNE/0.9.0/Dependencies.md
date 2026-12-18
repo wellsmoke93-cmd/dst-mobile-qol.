@@ -1,0 +1,34 @@
+# Проверка исходного снимка
+
+ZIP содержит 443 файла. CRC проверены. Установщик выбирает конкретные ревизии. Остальные исторические сборки не включены в рабочий граф.
+
+|Модуль|Файл|Байты|SHA-256|Источник|
+|---|---|---:|---|---|
+|mq69_ui|qol_ui_r70_framework.lua|7122|7b2684cea8fcdde1e6cbda449ae658a382aae3b2f8ed0ce19946f0cf04853bc7|ZIP, совпадение|
+|mq200_store|smart_warehouse_r72_focus.lua|82634|f6998bdae41bfdced85f24802f12d7b79900ce635d076ab1ded5dfa9fd3a198e|ZIP, совпадение|
+|mq197_client|coop_client_r49_native_r1.lua|15304|0fce1e630e4bcde2dd4a946763de2e930b72f46e12281b3d8cf1362e3a14d622|ZIP, совпадение|
+|mq197_server|coop_server_r49_native_r1.lua|16362|1b1721fc1a9d75bf998181e5e8bee5d03631ba05790b8f1fd5e2c2763f2f881c|ZIP, совпадение|
+|mq187_client|client_qol_r72_focus.lua|56787|3962cc30059d148096d7794e18dcbe51b8b2d7b1dc6098f8331c4b77dc1984d7|ZIP, совпадение|
+|mq187_farm|farm_warly_r55_till_context_final.lua|31511|731e4ad8151d3d71106f84498c6f95e67cf254c7df7307d61f80c5737e2c413e|ZIP, совпадение|
+|mq187_plant|farm_plant_r69_native.lua|129915|dde2b7f08babd7f4899fb73a56a22e3c2b33355c84d933b84710798c0e5a8ec5|ZIP, совпадение|
+|mq187_kitchen|smart_kitchen_r70_readable.lua|72302|624cc345deb707ba2e6e8a279341889b137655e4c0fb433cbfeb3fbc933edbc6|ZIP, совпадение|
+|mq187_mover|btnplacer_r49_touch_v2.lua|68024|ef32f06322940bfcd3a1d161462d238d104063321e1f6a9e071d7e3363184ddd|ZIP, совпадение|
+|mq187_menu|commandscreen.lua|44828|cf1e2a577c583654988b1baad18629e8344ca52c3fa3b1006d7094e6695955a5|Внешняя зависимость|
+|mq191_catalog|contents.json|129267|bbe74d224a5dd8e6430dd9d1db004fd2511ec00673ffe51624f6e32eee808597|Внешняя зависимость|
+|main|qol_v209_r49_touch_v2_native_r2_farm_r72_focus_review.lua|172926|142d8c42a102d5ec22e4ec3c138447e0e29d24119b0ee56d170b596814b7572f|ZIP, совпадение|
+
+## Закреплённые пути
+- 3df18135568c4f295d1e7e486eb881441cb19303/qol_ui_r70_framework.lua
+- d330019591aa9a2d4335482d2cf762fb652726f3/smart_warehouse_r72_focus.lua
+- 6b205c81541c79facc81ce6a5ab10e451d09a43d/coop_client_r49_native_r1.lua
+- 455536926fcf9287a8512cfec1953a896b6b2aa7/coop_server_r49_native_r1.lua
+- c0f313462f737aa80a351a07bc67a3dc35ea3333/client_qol_r72_focus.lua
+- 145019e8e2b72aae2b9a3ce362e82b4a5819a225/farm_warly_r55_till_context_final.lua
+- f511a298622bc8d0f4b2049113bec2d660d495c9/farm_plant_r69_native.lua
+- 30ff2e7c3a22f2e00381b03716aa0b4bbad03dc7/smart_kitchen_r70_readable.lua
+- 61dfcb6f29c1080929785398826663e562fbb440/btnplacer_r49_touch_v2.lua
+- https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/c7607434e83bcad1b2d4f6aade5b5b35ff132fd9/commandscreen.lua
+- https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/c7607434e83bcad1b2d4f6aade5b5b35ff132fd9/contents.json
+- qol_v209_r49_touch_v2_native_r2_farm_r72_focus_review.lua
+
+В каталоге 53 записей и 146 частей. Статическая карта именованных функций включает шаблоны и вложенные строки, исключает безымянные замыкания. Внешние макросы не запускались.
