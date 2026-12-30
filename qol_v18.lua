@@ -572,11 +572,11 @@ function CS:Refresh()
     rect(card,-202,32,55,55,{.055,.10,.085,1})
     local bind=rawget(_G,"MQ4_ICON_BIND");if bind then pcall(bind,card,ic,-202,32,42) end
    end
-   local tx=ic and not x and 12 or -20
-   local title=txt(card,tx,43,26,name);if title.SetRegionSize then title:SetRegionSize(ic and not x and 340 or 404,34);title:SetHAlign(ANCHOR_MIDDLE) end
+   local tx=ic and not x and 8 or -20
+   local title=txt(card,tx,43,26,name);if title.SetRegionSize then title:SetRegionSize(ic and not x and 316 or 388,34);title:SetHAlign(ANCHOR_MIDDLE) end
    local details=x and ((x.kind=="alternative" and "Альтернатива") or (x.kind=="optional" and "Дополнительно") or "Удаление") or (desc[c.num] or (c.needsHost and "Требуются права хоста" or "Сторонняя команда"))
    if c.num=="M4-25" and not x then local v=tonumber(rawget(_G,"MQ18_HEAL_PROFILE")) or 2;details="Лечение "..(({"25 → 60%","35 → 70%","50 → 85%"})[v] or "35 → 70%") end
-   local d=txt(card,tx,10,20,details,{.74,.81,.72,1});if d.SetRegionSize then d:SetRegionSize(350,26);d:SetHAlign(ANCHOR_MIDDLE) end
+   local d=txt(card,tx,10,20,details,{.74,.81,.72,1});if d.SetRegionSize then d:SetRegionSize(ic and not x and 316 or 388,26);d:SetHAlign(ANCHOR_MIDDLE) end
    if (qos or c.num=="17") and not x then
     btn(card,204,36,52,48,self.favs[c.num] and "−" or "+",function()
      self.favsTouched=true;self.favs[c.num]=not self.favs[c.num] or nil
@@ -662,9 +662,9 @@ function CS:BuildQoL()
   local b,t=btn(r,-507,199-(i-1)*55,176,50,g[1],function()
    self.group=idx;rawset(_G,"MQ4_LAST_GROUP",idx);self.top=1;self.darmed=nil;self:Refresh()
   end)
-  self.tabs[i]=b;t:SetPosition(12,0,0)
-  if t.SetRegionSize then t:SetRegionSize(135,34) end
-  local bind=rawget(_G,"MQ4_ICON_BIND");if bind then pcall(bind,b,tabart[i],-66,0,29) end
+  self.tabs[i]=b;t:SetPosition(i==8 and 0 or 12,0,0)
+  if t.SetRegionSize then t:SetRegionSize(i==8 and 168 or 132,34) end
+  local bind=rawget(_G,"MQ4_ICON_BIND");if bind and i~=8 then pcall(bind,b,tabart[i],-66,0,29) end
  end
  rect(r,100,-239,996,1,{.35,.49,.40,1})
  btn(r,-515,-300,150,52,"HUD",function() self:OpenMover() end,{.21,.34,.29,1})
