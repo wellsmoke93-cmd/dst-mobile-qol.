@@ -713,7 +713,7 @@ function CS:BuildToolkit()
   self.hudPanelsText:SetString(v and "Панели скрыты" or "Панели видны")
   self:Msg(v and "Панели скрыты. Автоматизация продолжает работу." or "Панели снова видны.")
  end);self.hudPanelsText=htoggle
- self.subtitle=txt(r,-22,265,28,"")
+ self.subtitle=txt(r,-22,252,28,"")
  local function pausestate() return ThePlayer and ThePlayer._mqpause==true end
  local _,pt=btn(r,260,301,204,52,pausestate() and "Продолжить" or "Пауза",function()
   if not ThePlayer then return end
