@@ -1665,7 +1665,18 @@ local function installTransport(p,apply)
   end
   local route=rawget(_G,"TK_LOCAL_DATA");if route then pcall(route,message) end
  end)
- if type(AddModRPCHandler)~="function" or type(AddClientModRPCHandler)~="function" then return false end
+ if type(AddModRPCHandler)~="function" or type(AddClientModRPCHandler)~="function" then
+  -- Even an older mobile build without named RPC must stop the legacy
+  -- broadcast tasks belonging to this player; never fall back to chat.
+  local cleanup=[=[for _,key in ipairs({'_bossTask','_bs','_mq5food','_mq5buff','_mq5fire','_mq5ride','_tkMobHP'}) do if p[key] then p[key]:Cancel();p[key]=nil end end;if p._mq5damage then p:RemoveEventCallback('onhitother',p._mq5damage);p._mq5damage=nil end]=]
+  if TheWorld and TheWorld.ismastersim then pcall(function() assert(loadstring("local p=ThePlayer;"..cleanup))() end)
+  elseif TheNet and type(TheNet.GetIsServerAdmin)=="function" and type(TheNet.SendRemoteExecute)=="function" then
+   local ok,allowed=pcall(TheNet.GetIsServerAdmin,TheNet);local uid=p.userid
+   if (not uid or uid=="") and type(TheNet.GetUserID)=="function" then local yes,v=pcall(TheNet.GetUserID,TheNet);if yes then uid=v end end
+   if ok and allowed and type(uid)=="string" and uid~="" then local x,y,z=p.Transform:GetWorldPosition();pcall(TheNet.SendRemoteExecute,TheNet,"local p=ConsoleCommandPlayer();if not p or p.userid~="..string.format("%q",uid).." then return end;"..cleanup,x,y,z) end
+  end
+  return false
+ end
  -- Same registration order and names on both endpoints; actual network sender is supplied by the game.
  if not (MOD_RPC and MOD_RPC[NS] and MOD_RPC[NS].Subscribe) then
   AddModRPCHandler(NS,"Subscribe",function(player,version)local svc=rawget(_G,"TK_SHARE_SERVER");if svc then svc:subscribe(player,version) end end)
