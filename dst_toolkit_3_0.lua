@@ -1,0 +1,2411 @@
+-- DST Toolkit 3.0 | Vital motion, combat cues; 2.9 data paths.
+-- Native mobile widgets; original commands and host permission model retained.
+if not rawget(_G,"ThePlayer") or not ThePlayer.HUD then if rawget(_G,"Networking_SystemMessage") then Networking_SystemMessage("Toolkit: switch to Local console in your world") else print("Toolkit: switch to Local console in your world") end;return end
+-- Presentation helpers only: no server-side health or gameplay changes.
+-- Use the game's own crafting/menu assets where available. Keep a safe
+-- fallback for older mobile builds, rather than bundling custom atlases.
+local function installNativeStyle()
+ local Image=require("widgets/image");local IB=require("widgets/imagebutton")
+ local function exists(atlas,tex)
+  if type(atlas)~="string" then return false end
+  if TheSim and type(TheSim.AtlasContains)=="function" then
+   local ok,yes=pcall(TheSim.AtlasContains,TheSim,atlas,tex);if ok and yes then return true end
+   if type(resolvefilepath)=="function" then
+    local ok2,path=pcall(resolvefilepath,atlas);if ok2 and path then local good,has=pcall(TheSim.AtlasContains,TheSim,path,tex);if good and has then return true end end
+   end
+   return false
+  end
+  if type(softresolvefilepath)=="function" then local ok,path=pcall(softresolvefilepath,atlas);if ok and path then return true end end
+  if atlas==rawget(_G,"CRAFTING_ATLAS") then return true end
+  -- In unknown builds, the square and equip slot are already used by the working build.
+  return atlas=="images/global.xml" or atlas=="images/hud.xml"
+ end
+ local function valid(w) return w and w.inst and w.inst:IsValid() end
+ local function fixed(b,w,h)
+  b.scale_on_focus=false;b.move_on_click=false
+  if w and h then
+   b._tkFixedW=w;b._tkFixedH=h
+   -- ForceImageSize is the native ImageButton API that stores size_x/size_y
+   -- and reapplies them when texture changes. ScaleToSize alone is transient.
+   b.size_x=w;b.size_y=h
+   if type(b.ForceImageSize)=="function" then b:ForceImageSize(w,h) else b.image:ScaleToSize(w,h) end
+  end
+  if not b._tkFixedHooks then
+   b._tkFixedHooks=true
+   local function fixAfter(self)
+    if valid(self) and self.image and self._tkFixedW then
+     self.image:ScaleToSize(self._tkFixedW,self._tkFixedH)
+    end
+   end
+   -- Older mobile builds can reset scale on texture changes even when
+   -- ForceImageSize is absent; these instance-local guards cover those states.
+   for _,name in ipairs({"OnGainFocus","OnLoseFocus","OnControl","OnDisable","OnEnable","OnSelect","OnUnselect"}) do
+    local old=b[name]
+    if type(old)=="function" then b[name]=function(self,...)
+     local r={old(self,...)}
+     fixAfter(self)
+     return unpack(r)
+    end end
+   end
+  end
+  if b.image then b.image._tkButton=b end
+  return b
+ end
+ local function colour(b,r,g,bl,a)
+  if not b or not b.image then return end
+  a=a or 1
+  -- ImageButton applies these fields after every native focus/selection transition.
+  b.imagenormalcolour={r,g,bl,a};b.imagefocuscolour={r,g,bl,a};b.imagedisabledcolour={r,g,bl,a};b.imageselectedcolour={r,g,bl,a}
+  b.image:SetTint(r,g,bl,a)
+ end
+ local function make(parent,w,h,kind)
+  local atlas,normal,focus,disabled,down
+  if kind=="gold" then
+   local ratio=w/h;local prefix=ratio>4 and "button_carny_xlong" or ratio<1.1 and "button_carny_square" or "button_carny_long"
+   atlas="images/global_redux.xml";normal=prefix.."_normal.tex";focus=prefix.."_hover.tex";disabled=prefix.."_disabled.tex";down=prefix.."_down.tex"
+  elseif kind=="filter" then atlas=rawget(_G,"CRAFTING_ATLAS") or "images/crafting_menu.xml";normal="filterslot_frame.tex";focus="filterslot_frame_highlight.tex";disabled=normal;down=focus
+  elseif kind=="row" then atlas="images/frontend_redux.xml";normal="listitem_thick_normal.tex";focus=normal;disabled=normal;down=normal
+  elseif kind=="slot" then atlas="images/hud.xml";normal="equip_slot.tex";focus=normal;disabled=normal;down=normal
+  end
+  local built=false;local b
+  if atlas and exists(atlas,normal) then
+   if not exists(atlas,focus) then focus=normal end;if not exists(atlas,disabled) then disabled=normal end;if not exists(atlas,down) then down=normal end
+   local ok,v=pcall(IB,atlas,normal,focus,disabled,down);if ok and v then b=v;built=true end
+  end
+  if not b then b=IB("images/global.xml","square.tex","square.tex","square.tex","square.tex") end
+  parent:AddChild(b);fixed(b,w,h);b._tkNativeTexture=built;b._tkKind=kind
+  if kind=="filter" and built and exists(atlas,"filterslot_bg.tex") then
+   local ok,bg=pcall(Image,atlas,"filterslot_bg.tex")
+   if ok and bg then b:AddChild(bg);bg:ScaleToSize(w-8,h-8);bg:SetClickable(false);if bg.MoveToBack then bg:MoveToBack() end end
+  end
+  if kind=="gold" or kind=="filter" then if built then colour(b,1,1,1,1) else colour(b,.78,.62,.37,1) end
+  elseif kind=="row" then if built then colour(b,1,1,1,.85) else colour(b,.23,.17,.115,.96) end
+  elseif kind=="slot" then colour(b,.90,.78,.60,1)
+  end
+  return b
+ end
+ local function drawImage(parent,atlas,tex,x,y,w,h,tint)
+  if not exists(atlas,tex) then return nil end
+  local ok,im=pcall(Image,atlas,tex);if not ok or not im then return nil end
+  parent:AddChild(im);im:SetPosition(x,y,0);im:ScaleToSize(w,h);if tint then im:SetTint(unpack(tint)) end;im:SetClickable(false);return im
+ end
+ local function box(parent,x,y,w,h,c)
+  local im=parent:AddChild(Image("images/global.xml","square.tex"));im:SetPosition(x,y,0);im:ScaleToSize(w,h);im:SetTint(unpack(c));im:SetClickable(false);return im
+ end
+ local function frame(parent,width,height)
+  -- A dark wood-toned backing is always drawn; native crafting trim is
+  -- layered on it when its atlas is available.
+  box(parent,0,-3,width+8,height+8,{.035,.023,.014,.85})
+  box(parent,0,0,width,height,{.43,.30,.18,1})
+  box(parent,0,0,width-10,height-10,{.105,.075,.045,.98})
+  local a=rawget(_G,"CRAFTING_ATLAS") or "images/crafting_menu.xml"
+  if exists(a,"backing.tex") and exists(a,"top.tex") and exists(a,"side.tex") and exists(a,"bottom.tex") then
+   drawImage(parent,a,"backing.tex",0,0,width-10,height-10,{1,1,1,.88})
+   drawImage(parent,a,"side.tex",-width/2+8,0,23,height-27)
+   drawImage(parent,a,"side.tex",width/2-8,0,23,height-27)
+   drawImage(parent,a,"top.tex",0,height/2-9,width-7,30)
+   drawImage(parent,a,"bottom.tex",0,-height/2+9,width-7,30)
+  else
+   box(parent,0,height/2-6,width-8,2,{.76,.58,.34,1})
+   box(parent,0,-height/2+6,width-8,2,{.76,.58,.34,1})
+  end
+ end
+ rawset(_G,"TK_FIX_BUTTON",fixed);rawset(_G,"TK_BUTTON_COLOUR",colour);rawset(_G,"TK_MAKE_BUTTON",make)
+ rawset(_G,"TK_HAS_ASSET",exists);rawset(_G,"TK_DRAW_FRAME",frame);rawset(_G,"TK_DRAW_IMAGE",drawImage)
+end
+local function installPresentation(p)
+ installNativeStyle()
+ local W=require("widgets/widget")
+ local I=require("widgets/image")
+ local T=require("widgets/text")
+ -- Only owned HUD images/anchors are registered. No global widget traversal,
+ -- no touch listeners, no changes to native game controls or HP colors.
+ local styles=p._tkStyles or setmetatable({},{__mode="k"});p._tkStyles=styles
+ local anchors=p._tkAnchors or setmetatable({},{__mode="k"});p._tkAnchors=anchors
+ local function valid(w) return w and w.inst and w.inst:IsValid() end
+ local function hud(parent)
+  local node=parent
+  for i=1,16 do
+   if type(node)~="table" then break end
+   if node._tkHud then return true end
+   node=node.parent
+  end
+  return false
+ end
+ local function opacity()
+  local n=tonumber(rawget(_G,"TK_HUD_OPACITY"));return (n==35 or n==60 or n==85) and n or 60
+ end
+ local function applyTint(im,style)
+  local f=opacity()/100
+  if style.kind=="icon" then f=.28+.72*f elseif style.kind=="button" then f=.15+.85*f end
+  local colour=rawget(_G,"TK_BUTTON_COLOUR");if im._tkButton and colour then colour(im._tkButton,style.r,style.g,style.b,style.a*f) else im:SetTint(style.r,style.g,style.b,style.a*f) end
+ end
+ local function tint(parent,im,r,g,b,a,kind)
+  if hud(parent) then
+   local spec={r=r,g=g,b=b,a=a or 1,kind=kind or "panel"};styles[im]=spec;applyTint(im,spec)
+  else local colour=rawget(_G,"TK_BUTTON_COLOUR");if im._tkButton and colour then colour(im._tkButton,r,g,b,a or 1) else im:SetTint(r,g,b,a or 1) end end
+  return im
+ end
+ local function mark(w)
+  w._tkHud=true;w.MW_bs=1
+  if not w.MW_mult then w.MW_mult=.88;w:SetScale(.88,.88,.88) end
+  return w
+ end
+ local function setOpacity(n,persist)
+  n=tonumber(n);if n~=35 and n~=60 and n~=85 then n=60 end
+  rawset(_G,"TK_HUD_OPACITY",n)
+  for im,style in pairs(styles) do if valid(im) then pcall(applyTint,im,style) else styles[im]=nil end end
+  if persist then p._tkOpacityEdited=true;TheSim:SetPersistentString("tk_hud_opacity",tostring(n),false) end
+ end
+ local function applyAnchor(root)
+  if rawget(_G,"TK_HUD_HIDDEN") then root:Hide() else root:Show() end
+ end
+ local function anchor(root)
+  anchors[root]=true;applyAnchor(root);return root
+ end
+ local function setHidden(v,persist)
+  rawset(_G,"TK_HUD_HIDDEN",not not v)
+  for rt in pairs(anchors) do if valid(rt) then pcall(applyAnchor,rt) else anchors[rt]=nil end end
+  if persist then p._tkHiddenEdited=true;TheSim:SetPersistentString("tk_hud_hidden",v and "1" or "0",false) end
+ end
+ rawset(_G,"TK_HUD_TINT",tint);rawset(_G,"TK_HUD_MARK",mark);rawset(_G,"TK_HUD_ANCHOR",anchor)
+ rawset(_G,"TK_SET_OPACITY",setOpacity);rawset(_G,"TK_SET_HIDDEN",setHidden)
+ rawset(_G,"TK_IS_HUD",hud)
+ setOpacity(opacity(),false)
+ TheSim:GetPersistentString("tk_hud_opacity",function(ok,v)
+  if ThePlayer~=p or p._tkOpacityEdited then return end
+  if ok then setOpacity(v,false) end
+  local m=rawget(_G,"MW_CSS_INSTANCE");if m and valid(m) and m.hudOpacityText then m.hudOpacityText:SetString("HUD: "..opacity().."%") end
+ end)
+ TheSim:GetPersistentString("tk_hud_hidden",function(ok,v)
+  if ThePlayer~=p or p._tkHiddenEdited then return end
+  if ok then setHidden(v=="1",false) end
+  local m=rawget(_G,"MW_CSS_INSTANCE");if m and valid(m) and m.hudPanelsText then m.hudPanelsText:SetString(rawget(_G,"TK_HUD_HIDDEN") and "Панели скрыты" or "Панели видны") end
+ end)
+ -- One translucent base layer instead of overlapping opaque rectangles.
+ local function themeCard(parent,x,y,w,h)
+  parent._tkHud=true
+  local function layer(dx,dy,ww,hh,r,g,b,a)
+   local q=parent:AddChild(I("images/global.xml","square.tex"))
+   q:SetPosition(x+dx,y+dy,0);q:ScaleToSize(ww,hh);tint(parent,q,r,g,b,a,"panel");q:SetClickable(false);return q
+  end
+  layer(0,0,w,h,.085,.055,.028,.88)
+  layer(-w/2+2,0,3,h-6,.76,.58,.34,.82)
+  layer(0,h/2-2,w-9,1.5,.69,.52,.33,.60)
+ end
+ rawset(_G,"MQ4_THEME_CARD",themeCard)
+ local alternatives={
+  cane={"orangestaff","walking_stick"},perogies={"dragonpie","healingsalve"},
+  deerclops_eyeball={"horn","spear"},jellybeans={"honey","spice_garlic"},
+  pocketwatch_recall={"pocketwatch_heal","pocketwatch_warp"},gardeneerhat={"farm_hoe","seeds"},
+  farm_plow_item={"farm_hoe","shovel"},farm_hoe={"golden_farm_hoe","shovel"},
+  cookbook={"portablecookpot_item","cookpot"},cookpot={"portablecookpot_item","cookbook"},
+  portablecookpot_item={"cookpot","cookbook"},beef_bell={"saddle_basic","horn"},
+  minerhat={"lantern","torch"},lightbulb={"fireflies","torch"},
+  backpack={"piggyback","cutgrass"},wateringcan={"premiumwateringcan","ice"},
+  lantern={"torch","lighter"},potato_seeds={"seeds"},saddle_basic={"horn","beef_bell"},
+ }
+ local short={cane="RUN",orangestaff="RUN",perogies="HP",dragonpie="HP",deerclops_eyeball="BOSS",
+ spear="DMG",jellybeans="BUFF",lantern="LAMP",lightbulb="FUEL",minerhat="TIME",torch="FIRE",
+ pocketwatch_recall="DAY",backpack="PICK",fishingrod="FISH",farm_hoe="TILL",farm_plow_item="GRID",
+ seeds="SEED",potato_seeds="PAIR",gardeneerhat="CARE",wateringcan="WATR",pumpkin="CROP",
+ cookpot="POT",cookbook="BOOK",meatballs="FOOD",portablecookpot_item="CHEF",beef_bell="BEEF",saddle_basic="RIDE"}
+ local cache={}
+ local function atlas(n)
+  local cached=cache[n]
+  if cached and cached.path then return cached.path,cached.tex end
+  if cached and GetTime()<cached.retry then return nil end
+  local tex=n..".tex";local list,seen={},{}
+  local function add(a,t)
+   t=t or tex
+   if type(a)=="string" and type(t)=="string" then
+    local key=a.."|"..t
+    if not seen[key] then seen[key]=true;list[#list+1]={a,t} end
+   end
+  end
+  if type(GetInventoryItemAtlas)=="function" then
+   local ok,a=pcall(GetInventoryItemAtlas,tex,true);if ok then add(a) end
+   local ok2,a2=pcall(GetInventoryItemAtlas,tex);if ok2 then add(a2) end
+  end
+  local recipe=(rawget(_G,"AllRecipes") or {})[n]
+  if recipe then
+   pcall(function() add(recipe:GetAtlas(),recipe:GetImage()) end)
+   add(recipe.atlas,recipe.image)
+  end
+  for _,a in ipairs({"images/inventoryimages.xml","images/inventoryimages1.xml","images/inventoryimages2.xml","images/inventoryimages3.xml","images/inventoryimages4.xml","images/inventoryimages5.xml"}) do add(a) end
+  if TheSim.AtlasContains then
+   for _,pair in ipairs(list) do
+    local a,t=pair[1],pair[2]
+    local ok,v=pcall(function() return TheSim:AtlasContains(a,t) end)
+    if ok and v then cache[n]={path=a,tex=t};return a,t end
+    if type(resolvefilepath)=="function" then
+     local good,path=pcall(resolvefilepath,a)
+     if good and path then local yes,has=pcall(function() return TheSim:AtlasContains(path,t) end);if yes and has then cache[n]={path=a,tex=t};return a,t end end
+    end
+   end
+  end
+  -- Mobile atlases may become available after prefab or HUD loading.
+  cache[n]={retry=GetTime()+10};return nil
+ end
+ local function bind(parent,n,x,y,size,tag)
+  local im=parent:AddChild(I());im:SetPosition(x,y,0);im:SetClickable(false);im:Hide()
+  local t=parent:AddChild(T(CHATFONT or NUMBERFONT,math.max(13,math.min(21,size*.43)),""))
+  t:SetPosition(x,y,0);t:SetClickable(false);t:SetColour(.96,.91,.76,1);t:Hide()
+  local function set(v)
+   im:Hide();t:Hide();if not v then return end
+   local names={v};for _,a in ipairs(alternatives[v] or {}) do names[#names+1]=a end
+   for _,a in ipairs(names) do
+    local path,tex=atlas(a)
+    if path then
+     local ok=pcall(function() im:SetTexture(path,tex);im:SetPosition(x,y,0);im:ScaleToSize(size,size);tint(parent,im,1,1,1,1,"icon");im:Show() end)
+     if ok then return end
+    end
+   end
+   -- Some mobile engines lack the atlas probe. In that case attempt the game's
+   -- registered texture, but retain an always-visible semantic caption.
+   if not TheSim.AtlasContains and type(GetInventoryItemAtlas)=="function" then
+    pcall(function() local a=GetInventoryItemAtlas(v..".tex");if a then im:SetTexture(a,v..".tex");im:ScaleToSize(size*.76,size*.76);im:SetPosition(x,y+size*.12,0);tint(parent,im,1,1,1,1,"icon");im:Show() end end)
+    t:SetPosition(x,y-size*.31,0)
+   else t:SetPosition(x,y,0) end
+   t:SetString(tag or short[v] or v:gsub("_"," "):sub(1,4):upper());t:Show()
+  end
+  set(n);return set
+ end
+ rawset(_G,"MQ4_ICON_BIND",bind)
+ -- The original third-party HPB sender, chat filter, entity lookup, and
+ -- lifecycle stay in place. Decorate its actual bars after each base update.
+ if p._mqhpstylewatch then p._mqhpstylewatch:Cancel();p._mqhpstylewatch=nil end
+ local function alive(w) return w and w.inst and w.inst:IsValid() end
+ local function box(parent,r,g,b,a)
+  local im=parent:AddChild(I("images/global.xml","square.tex"));im:SetClickable(false);im:SetTint(r,g,b,a);return im
+ end
+ local function rect(im,width,height,x,y)
+  im:SetSize(math.max(.1,width),height);im:SetPosition(x or 0,y or 0,0)
+ end
+ local function lerp(a,b,t) return a+(b-a)*t end
+ local function clamp(v) return math.max(0,math.min(1,v)) end
+ local function resetbar(b)
+  if b._mqstyle and alive(b._mqstyle.root) then b._mqstyle.root:Kill() end
+  b._mqstyle=nil
+  for _,w in ipairs({b.g,b.f,b.t}) do if alive(w) then w:Show() end end
+ end
+ local function skin(b)
+  if b._mqstyle and b._mqstyle.version==18 and alive(b._mqstyle.root) then return b._mqstyle end
+  if b._mqstyle then resetbar(b) end
+  local o={version=18};o.root=b:AddChild(W("ToolkitVital"));o.root:SetClickable(false);b._mqstyle=o
+  b:SetClickable(false)
+  o.edge=box(o.root,.12,.19,.16,1);o.bg=box(o.root,.04,.075,.065,.95)
+  o.trail=box(o.root,.98,.70,.31,.9);o.fill=box(o.root,.9,.3,.2,1)
+  o.highlight=box(o.root,1,1,1,.22);o.flash=box(o.root,1,1,1,0)
+  o.left=box(o.root,.75,.6,.35,1);o.right=box(o.root,.75,.6,.35,1)
+  o.crest=box(o.root,.75,.6,.35,1)
+  o.notches={};for i=1,3 do o.notches[i]=box(o.root,.04,.075,.065,.8) end
+  o.shadow=o.root:AddChild(T(TALKINGFONT or NUMBERFONT,20,""));o.shadow:SetColour(.02,.03,.025,1);o.shadow:SetClickable(false)
+  o.text=o.root:AddChild(T(TALKINGFONT or NUMBERFONT,20,""));o.text:SetColour(.98,.94,.82,1);o.text:SetClickable(false)
+  for _,w in ipairs({b.g,b.f,b.t}) do if alive(w) then w:Hide() end end
+  return o
+ end
+ local function draw(R,dt)
+  dt=math.min(.15,math.max(0,tonumber(dt) or .033))
+  local now=GetTime();local controls=p.HUD and p.HUD.controls
+  local origin=controls and controls:GetWorldPosition();local scale=controls and controls:GetScale().x
+  local mode=tonumber(rawget(_G,"MQ18_HP_MODE")) or 1
+  for id,b in pairs(R.B or {}) do
+   local d=p._hd and p._hd[id];local e=R.E and R.E[id]
+   if alive(b) and d and d[1] and d[1]>0 and d[2] and d[3] and d[3]>0 and e and e:IsValid() then
+    local o=skin(b);local goal=clamp(d[2]/d[3]);local boss=e:HasTag("epic")
+    if origin and scale and math.abs(scale)>.001 then
+     local x,y,z=e.Transform:GetWorldPosition();local h=3
+     if boss and e.GetPhysicsRadius then
+      local ok,r=pcall(e.GetPhysicsRadius,e,0);if ok and type(r)=="number" then h=math.max(3,math.min(5.5,2.1+r)) end
+     end
+     local sx,sy=TheSim:GetScreenPos(x,y+h,z)
+     if sx and sy then b:SetPosition((sx-origin.x)/scale,(sy-origin.y)/scale,0) end
+    end
+    if not o.hp then o.hp=goal;o.tail=goal;o.goal=goal;o.flashleft=0 end
+    if goal<o.goal then o.tail=math.max(o.tail,o.hp,o.goal);o.hold=now+.34;o.flashleft=.20;o.healing=false
+    elseif goal>o.goal then o.flashleft=.22;o.healing=true;o.tail=goal;o.hold=now end
+    o.goal=goal;o.hp=lerp(o.hp,goal,1-math.exp(-dt*13))
+    if now>=(o.hold or 0) then o.tail=lerp(o.tail,goal,1-math.exp(-dt*4)) end
+    if math.abs(o.hp-goal)<.001 then o.hp=goal end
+    if math.abs(o.tail-goal)<.001 then o.tail=goal end
+    o.tail=math.max(o.hp,o.tail);o.flashleft=math.max(0,o.flashleft-dt)
+    local width=boss and 146 or 100;local height=boss and 10 or 7
+    local red,green,blue
+    if d[1]==1 then red,green,blue=.34,.70,.98
+    elseif d[1]==2 then red,green,blue=.38,.88,.66
+    elseif d[1]==3 then red,green,blue=.74,.76,.69
+    else red,green,blue=goal>.55 and .84 or .99,goal>.55 and .36 or (.16+goal*.42),.22 end
+    local critical=goal<=.25 and d[1]>=4
+    local er,eg,eb=.42,.58,.47
+    if boss then er,eg,eb=.91,.72,.39 end
+    if critical then er,eg,eb=.98,.27,.19 end
+    o.edge:SetTint(er*.56,eg*.56,eb*.56,1)
+    rect(o.edge,width+4,height+4);rect(o.bg,width,height)
+    rect(o.trail,width*o.tail,height,-width/2+width*o.tail/2,0)
+    rect(o.fill,width*o.hp,height,-width/2+width*o.hp/2,0);o.fill:SetTint(red,green,blue,1)
+    rect(o.highlight,width*o.hp,math.max(1,height*.23),-width/2+width*o.hp/2,height*.32)
+    rect(o.flash,width,height);if o.healing then o.flash:SetTint(.60,1,.72,o.flashleft) else o.flash:SetTint(1,.83,.57,o.flashleft*1.1) end
+    for i,n in ipairs(o.notches) do rect(n,1,height,-width/2+i*width/4,0);if boss or mode==3 then n:Show() else n:Hide() end end
+    o.left:SetTint(er,eg,eb,1);o.right:SetTint(er,eg,eb,1);o.crest:SetTint(er,eg,eb,1)
+    rect(o.left,3,height+6,-width/2-3);rect(o.right,3,height+6,width/2+3);rect(o.crest,boss and 14 or 8,2,0,height/2+3)
+    local label=mode==2 and (math.floor(goal*100+.5).."%") or (tostring(d[2]).."/"..tostring(d[3]))
+    if mode==3 then o.text:Hide();o.shadow:Hide() else
+     o.text:Show();o.shadow:Show()
+     if o.label~=label then o.label=label;o.text:SetString(label);o.shadow:SetString(label) end
+     o.text:SetPosition(0,height/2+15,0);o.shadow:SetPosition(1,height/2+14,0)
+     if critical then o.text:SetColour(1,.56,.4,1) else o.text:SetColour(.98,.94,.82,1) end
+    end
+   end
+  end
+ end
+ local function attach()
+  if not p:IsValid() or not p.HUD or not p.HUD.controls then return end
+  local R=p.HUD.controls.hpb
+  if not alive(R) or type(R.OnUpdate)~="function" then return end
+  if R._mq18wrapper and R.OnUpdate==R._mq18wrapper then return end
+  local base=R.OnUpdate
+  for _,b in pairs(R.B or {}) do if alive(b) then pcall(resetbar,b) end end
+  if R._mqhpfailed==base then return end
+  local wrapper=function(self,dt)
+   base(self,dt)
+   -- Base positions are calculated with an old HUD origin/scale. Refresh them
+   -- using the current layout after screen rotation or HUD scaling.
+   local ok,err=pcall(draw,R,dt)
+   if not ok then
+    R._mqhpfailed=base
+    R.OnUpdate=base
+    for _,b in pairs(R.B or {}) do if alive(b) then pcall(resetbar,b) end end
+    if not R._mqhperror then R._mqhperror=true;Networking_SystemMessage("HP Bars style: "..tostring(err)) end
+   end
+  end
+  R._mq18wrapper=wrapper;R.OnUpdate=wrapper
+ end
+ p._mqhpstylewatch=p:DoPeriodicTask(.8,function() pcall(attach) end,0)
+end
+-- Admin-only network transport. Remote consoles on older mobile ports
+-- can truncate long commands. Split only our own Lua program; each chunk
+-- remains below a conservative byte budget and executes only once complete.
+local function sendRemoteProgram(p,program)
+ if not TheNet or type(TheNet.SendRemoteExecute)~="function" then return false,"Нет удалённой консоли" end
+ if type(TheNet.GetIsServerAdmin)~="function" or not TheNet:GetIsServerAdmin() then return false,"Нужны права администратора" end
+ local x,_,z=p.Transform:GetWorldPosition()
+ local function send(v)
+  local ok,result=pcall(TheNet.SendRemoteExecute,TheNet,v,x,z)
+  return ok and result~=false
+ end
+ if type(TheSim.ZipAndEncodeString)=="function" and #program>800 then
+  local ok,v=pcall(TheSim.ZipAndEncodeString,TheSim,program)
+  if ok and type(v)=="string" and #v+150<#program then
+   program="local s=TheSim:DecodeAndUnzipString("..string.format("%q",v)..");local f,e=loadstring(s);if f then f() else print(e) end"
+  end
+ end
+ if #program<=850 then return send(program) end
+ local seq=(p._tkRemoteSeq or 0)+1;p._tkRemoteSeq=seq
+ local uid=tostring(p.userid or "local");local token=uid..":"..math.floor(GetTime()*1000)..":"..seq
+ local pieces={};local start=1
+ while start<=#program do
+  local last=math.min(#program,start+449)
+  -- Lua format %q can escape newlines and quotes, so bound encoded bytes.
+  while #string.format("%q",program:sub(start,last))>500 do last=last-1 end
+  while last>start and program:byte(last+1) and program:byte(last+1)>=128 and program:byte(last+1)<192 do last=last-1 end
+  pieces[#pieces+1]=program:sub(start,last);start=last+1
+ end
+ if #pieces>48 then return false,"Слишком большой серверный пакет" end
+ for i,v in ipairs(pieces) do
+  local code="TK26Q=TK26Q or {};local k="..string.format("%q",token)..";local t=GetTime();for a,b in pairs(TK26Q)do if t-b.t>30 then TK26Q[a]=nil end end;local q=TK26Q[k] or {t=t,n=0};TK26Q[k]=q;local i="..i..";if not q[i] then q[i]="..string.format("%q",v)..";q.n=q.n+1 end;if q.n=="..#pieces.." then TK26Q[k]=nil;local f,e=loadstring(table.concat(q));if f then f() else print(e) end end"
+  if not send(code) then return false,"Сервер отклонил пакет" end
+ end
+ return true
+end
+rawset(_G,"TK26_SEND_REMOTE",sendRemoteProgram)
+-- Private vanilla-RPC carrier registered in the normal mod popup table.
+-- No use of chat/history, no replacement of built-in popup entries.
+local TK27_POPUP="dst_toolkit_hp_popup27"
+local TK27_SERVER_URL="https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./01c39705b61bcf306adb326059d84dde9e0fb0c5/dst_toolkit_2_7_server.lua"
+local function registerHP27(p)
+ local maps=rawget(_G,"MOD_POPUPS_BY_POPUP_CODE")
+ if type(maps)~="table" or not CLIENT_RPC or not CLIENT_RPC.ShowPopup or type(GetPopupFromPopupCode)~="function" then return false end
+ maps[TK27_POPUP]=maps[TK27_POPUP] or {}
+ local entry=maps[TK27_POPUP][1] or {};maps[TK27_POPUP][1]=entry
+ if type(MOD_POPUP_IDS)=="table" then MOD_POPUP_IDS[TK27_POPUP]=MOD_POPUP_IDS[TK27_POPUP] or {[1]="TK27Health"} end
+ entry.id="TK27Health";entry.mod_name=TK27_POPUP;entry.code=1
+ entry.fn=function(player,show,kind,...)
+  if ThePlayer~=p or player~=p or show~=true then return end
+  if kind=="DATA" then local f=rawget(_G,"TK_RECEIVE_PACKET");if f then f(...) end
+  elseif kind=="HP" then local f=rawget(_G,"TK_RECEIVE_HP26");if f then f(...) end end
+ end
+ entry.validaterpcfn=function(op,ver) return op=="SUBSCRIBE" and ver==27 end
+ entry.Close=function(self,player,op,ver) local q=rawget(_G,"TK_SHARE_SERVER");if op=="SUBSCRIBE" and ver==27 and q and q.subscribe then q:subscribe(player,27) end end
+ return GetPopupFromPopupCode(1,TK27_POPUP)==entry
+end
+local TK28_DIRECT_HELPERS=[=[
+TK28Send=function(p,m)if p and p:IsValid() and p.userid and CLIENT_RPC and CLIENT_RPC.ShowPopup and SendRPCToClient then pcall(SendRPCToClient,CLIENT_RPC.ShowPopup,p.userid,1,"dst_toolkit_hp_popup27",true,"DATA",m)end end
+TK28Player=function(u)for _,p in ipairs(AllPlayers or {})do if p.userid==u then return p end end;local p=ConsoleCommandPlayer();if p and p.userid==u then return p end end
+TK29Changed=function(p,k,s)local t=GetTime();local a="_tk28"..k.."Sig";local b="_tk28"..k.."At";if p[a]==s and t-(p[b]or 0)<1.25 then return false end;p[a]=s;p[b]=t;return true end
+TK29Rows=function(p,q,n)local a={};for i=1,n do a[i]=q[i].v end;table.sort(a);return TK29Changed(p,"M",table.concat(a))and a or nil end
+]=]
+local TK28_DIRECT_MOB=[=[
+TK28Mob=function(p)local x,y,z=p.Transform:GetWorldPosition();local q={};for _,e in ipairs(TheSim:FindEntities(x,y,z,25,nil,{"INLIMBO","FX","wall","structure","playerghost","isdead"}))do local h=e.components and e.components.health;if e~=p and h and h.currenthealth and h.currenthealth>0 and h.maxhealth and h.maxhealth>0 and e.Network and e.Network.GetNetworkID then local ok,id=pcall(e.Network.GetNetworkID,e.Network);id=ok and tonumber(id);if id and id>0 then q[#q+1]={v=string.format("%d,%.3f,%.3f;",id,h.currenthealth,h.maxhealth),d=p:GetDistanceSqToInst(e)}end end end;table.sort(q,function(a,b)return a.d<b.d end);local n=math.min(18,#q);local all=TK29Rows(p,q,n);if not all then return end;local parts=math.max(1,math.ceil(n/4));p._tk28Seq=(p._tk28Seq or 0)+1;for part=1,parts do local a={};for i=(part-1)*4+1,math.min(part*4,n)do a[#a+1]=all[i] end;TK28Send(p,"TK28M:"..p._tk28Seq..":"..part..":"..parts..":"..(#a>0 and table.concat(a)or"none"))end end
+]=]
+local TK28_DIRECT_BOSS=[=[
+TK28Boss=function(p)local x,y,z=p.Transform:GetWorldPosition();local b,d;for _,e in ipairs(TheSim:FindEntities(x,y,z,35,nil,{"INLIMBO","FX","playerghost","isdead"}))do local h=e.components and e.components.health;if h and h.currenthealth and h.currenthealth>0 and h.maxhealth and h.maxhealth>0 and(e:HasTag("epic")or e:HasTag("boss")or e:HasTag("deerclops")or e.prefab=="daywalker"or e.prefab=="daywalker2"or e.prefab=="warg"or e.prefab=="spiderqueen")then local n=p:GetDistanceSqToInst(e);if not d or n<d then b,d=e,n end end end;local h=b and b.components.health;local m="M4B:"..(h and string.format("%s|%.3f|%.3f|%d",b.prefab,h.currenthealth,h.maxhealth,b.GUID)or"none");if TK29Changed(p,"B",m)then TK28Send(p,m)end end
+]=]
+local TK29_BASE_HELPERS=[=[
+TK28Send=function(p,m)if p and p:IsValid() and p.userid and CLIENT_RPC and CLIENT_RPC.ShowPopup and SendRPCToClient then pcall(SendRPCToClient,CLIENT_RPC.ShowPopup,p.userid,1,"dst_toolkit_hp_popup27",true,"DATA",m)end end
+TK28Player=function(u)for _,p in ipairs(AllPlayers or {})do if p.userid==u then return p end end;local p=ConsoleCommandPlayer();if p and p.userid==u then return p end end
+]=]
+local TK29_BASE_MOB=[=[
+TK28Mob=function(p)local x,y,z=p.Transform:GetWorldPosition();local q={};for _,e in ipairs(TheSim:FindEntities(x,y,z,25,nil,{"INLIMBO","FX","wall","structure","playerghost","isdead"}))do local h=e.components and e.components.health;if e~=p and h and h.currenthealth and h.currenthealth>0 and h.maxhealth and h.maxhealth>0 and e.Network and e.Network.GetNetworkID then local ok,id=pcall(e.Network.GetNetworkID,e.Network);id=ok and tonumber(id);if id and id>0 then q[#q+1]={v=string.format("%d,%.3f,%.3f;",id,h.currenthealth,h.maxhealth),d=p:GetDistanceSqToInst(e)}end end end;table.sort(q,function(a,b)return a.d<b.d end);local n=math.min(18,#q);local parts=math.max(1,math.ceil(n/4));p._tk28Seq=(p._tk28Seq or 0)+1;for part=1,parts do local a={};for i=(part-1)*4+1,math.min(part*4,n)do a[#a+1]=q[i].v end;TK28Send(p,"TK28M:"..p._tk28Seq..":"..part..":"..parts..":"..(#a>0 and table.concat(a)or"none"))end end
+]=]
+local TK29_BASE_BOSS=[=[
+TK28Boss=function(p)local x,y,z=p.Transform:GetWorldPosition();local b,d;for _,e in ipairs(TheSim:FindEntities(x,y,z,35,nil,{"INLIMBO","FX","playerghost","isdead"}))do local h=e.components and e.components.health;if h and h.currenthealth and h.currenthealth>0 and h.maxhealth and h.maxhealth>0 and(e:HasTag("epic")or e:HasTag("boss")or e:HasTag("deerclops")or e.prefab=="daywalker"or e.prefab=="daywalker2"or e.prefab=="warg"or e.prefab=="spiderqueen")then local n=p:GetDistanceSqToInst(e);if not d or n<d then b,d=e,n end end end;local h=b and b.components.health;TK28Send(p,"M4B:"..(h and string.format("%s|%.3f|%.3f|%d",b.prefab,h.currenthealth,h.maxhealth,b.GUID)or"none"))end
+]=]
+local function direct28(p,key,on,baseline)
+ if key~="mobhp" and key~="boss" or not TheNet or type(TheNet.GetIsServerAdmin)~="function" or not TheNet:GetIsServerAdmin() then return false end
+ local uid=p.userid
+ if (type(uid)~="string" or uid=="") and type(TheNet.GetUserID)=="function" then local ok,v=pcall(TheNet.GetUserID,TheNet);if ok then uid=v end end
+ if type(uid)~="string" or uid=="" then return false end
+ local x,_,z=p.Transform:GetWorldPosition()
+ local function send(s)local ok,v=pcall(TheNet.SendRemoteExecute,TheNet,s,x,z);return ok and v~=false end
+ local t=key=="mobhp" and "_tk28Mob" or "_tk28Boss";local fn=key=="mobhp" and "TK28Mob" or "TK28Boss"
+ if on and not (send(baseline and TK29_BASE_HELPERS or TK28_DIRECT_HELPERS) and send(key=="mobhp" and (baseline and TK29_BASE_MOB or TK28_DIRECT_MOB) or (baseline and TK29_BASE_BOSS or TK28_DIRECT_BOSS))) then return false end
+ local pre='local u='..string.format('%q',uid)..';local p;for _,v in ipairs(AllPlayers or {})do if v.userid==u then p=v;break end end;if not p then local v=ConsoleCommandPlayer();if v and v.userid==u then p=v end end;if not p then return end;'
+ local code=pre..'if p.'..t..' then p.'..t..':Cancel();p.'..t..'=nil end;'
+ if on then local stamp=key=="mobhp" and "_tk28MSig" or "_tk28BSig";local period=baseline and ".4" or (key=="mobhp" and ".28" or ".3");code=code..'p.'..stamp..'=nil;if '..fn..' and TK28Send then TK28Send(p,"TK28DIRECT:'..key..'");'..fn..'(p);p.'..t..'=p:DoPeriodicTask('..period..',function()if p:IsValid()then '..fn..'(p)end end)end'
+ end
+ return send(code)
+end
+local function inline29(p,code,raw)
+ if not p or not p:IsValid() or not TheNet or type(TheNet.GetIsServerAdmin)~="function" or not TheNet:GetIsServerAdmin() then return false,"Нужны права администратора" end
+ if type(code)~="string" or type(TheNet.SendRemoteExecute)~="function" then return false,"Нет консоли сервера" end
+ local uid=p.userid
+ if (type(uid)~="string" or uid=="") and type(TheNet.GetUserID)=="function" then local ok,v=pcall(TheNet.GetUserID,TheNet);if ok then uid=v end end
+ if type(uid)~="string" or uid=="" then return false,"Нет ID игрока" end
+ local x,_,z=p.Transform:GetWorldPosition()
+ local function send(s)local ok,v=pcall(TheNet.SendRemoteExecute,TheNet,s,x,z);return ok and v~=false end
+ if raw then return #code<=2200 and send(code) end
+ local pre="local p=TK28Player("..string.format("%q",uid)..");if not p then return end;local _mq_local=false;local function TK_SERVER_DATA(m)return TK28Send(p,m)end;"
+ if #pre+#code>2200 then return false,"Слишком длинная команда" end
+ if not send(TK28_DIRECT_HELPERS) then return false,"Нет серверного помощника" end
+ return send(pre..code)
+end
+rawset(_G,"TK29_INLINE_REMOTE",inline29)
+local function installHP27Control(p)
+ for k,v in pairs(p._tk28Direct or {}) do if v then pcall(direct28,p,k,false) end end
+ local generation={};p._tk27Generation=generation;p._tkPopup27=registerHP27(p);p._tk27Ready=false;p._tk27Attempts=0;p._tk27Desired={};p._tk27Fallback=nil;p._tk27ServerCount=nil;p._tk28Direct={};p._tk28Ack={};p._tk28Assembly=nil;rawset(_G,"TK28_DIRECT_CONTROL",function(key,on)return direct28(p,key,on)end)
+ rawset(_G,"TK27_HP_CONTROL",nil)
+ if not p._tkPopup27 then return false end
+ local function control(key,on)
+  if ThePlayer~=p or not p:IsValid() or p._tk27Generation~=generation or (key~="hello" and key~="mobhp" and key~="boss") then return false end
+  local uid=p.userid
+  if (type(uid)~="string" or uid=="") and TheNet and type(TheNet.GetUserID)=="function" then local ok,v=pcall(TheNet.GetUserID,TheNet);if ok then uid=v end end
+  local seq=(p._tk27Seq or 0)+1;p._tk27Seq=seq
+  if key~="hello" then p._tk27Desired[key]={on=not not on,seq=seq};if not on and p._tk28Direct[key] then direct28(p,key,false);p._tk28Direct[key]=nil;p._tk28Ack[key]=nil end end
+  local svc=rawget(_G,"TK_SHARE_SERVER")
+  if TheWorld.ismastersim then
+   if svc and svc.version==27 then
+    if key=="hello" then return true end
+    svc:setFlag(p,key,on,true);return true
+   end
+   return false
+  end
+  local admin=false
+  if TheNet and type(TheNet.GetIsServerAdmin)=="function" then local ok,v=pcall(TheNet.GetIsServerAdmin,TheNet);admin=ok and v end
+  if admin and type(uid)=="string" and uid~="" and TheNet.SendRemoteExecute then
+   -- One short standard remote-console request. Load service from a pinned URL
+   -- on the server, not a series of large console command fragments.
+   local code="local u,k,o,n="..string.format("%q,%q,%s,%d",uid,key,tostring(not not on),seq)..";local function f(s)if s and s.version==27 then s:control(u,k,o,n) end end;if TK_SHARE_SERVER and TK_SHARE_SERVER.version==27 then f(TK_SHARE_SERVER) else TheSim:QueryServer("..string.format("%q",TK27_SERVER_URL)..",function(a,b)if b and type(a)=='string' then local q=loadstring(a);if q then local y,r=pcall(q);if y then f(r) end end end end,'GET')end"
+   local x,_,z=p.Transform:GetWorldPosition()
+   local ok,v=pcall(TheNet.SendRemoteExecute,TheNet,code,x,z)
+   p._tk27Sent=ok and v~=false
+   if key~="hello" and on then
+    local function stillWanted()
+     local want=p._tk27Desired[key]
+     return ThePlayer==p and p:IsValid() and p._tk27Generation==generation and want and want.seq==seq and want.on
+    end
+    local function fresh()
+     local q=p._mq4 or {};local at=key=="mobhp" and (q.mobhpDataAt or q.mobhpLocalAt) or (q.boss and q.boss.got and q.boss.last)
+     return type(at)=="number" and GetTime()-at<3.5
+    end
+    p:DoTaskInTime(4,function()
+     if not stillWanted() or fresh() then return end
+     p._tk28Direct[key]=direct28(p,key,true)
+     p:DoTaskInTime(2,function()
+      if not stillWanted() or fresh() then return end
+      -- Exact 2.8 scanner, already confirmed by the user's mobile test.
+      p._tk28Direct[key]=direct28(p,key,true,true)
+     end)
+    end)
+   end
+   if not p._tk27Fallback then
+    p._tk27Fallback=true
+    p:DoTaskInTime(8,function()
+     if ThePlayer~=p or not p:IsValid() or p._tk27Generation~=generation or p._tk27Ready then return end
+     local waiting=false;for k,v in pairs(p._tk27Desired) do if v.on and not p._tk28Ack[k] then waiting=true end end;if not waiting and next(p._tk27Desired) then return end
+     local source=rawget(_G,"TK_SHARE_SERVER_INIT") or rawget(_G,"TK_SHARE_SERVER_SOURCE")
+     if type(source)~="string" or source=="" then return end
+     local program="if not TK_SHARE_SERVER or TK_SHARE_SERVER.version~=27 then "..source.." end;local s=TK_SHARE_SERVER;if s then s:control("..string.format("%q",uid)..",'hello',false,0);"
+     for k,v in pairs(p._tk27Desired) do program=program.."s:control("..string.format("%q,%q,%s,%d",uid,k,tostring(v.on),v.seq)..");" end
+     program=program.."end"
+     p._tk27FallbackSent=sendRemoteProgram(p,program)
+    end)
+   end
+   return p._tk27Sent
+  elseif key=="hello" and RPC and RPC.ClosePopup and type(SendRPCToServer)=="function" and p._tk27Attempts<3 then
+   -- This is a read-only subscription to the recipient's own visible entities.
+   p._tk27Attempts=p._tk27Attempts+1
+   local ok,v=pcall(SendRPCToServer,RPC.ClosePopup,1,TK27_POPUP,"SUBSCRIBE",27)
+   return ok and v~=false
+  end
+  return false
+ end
+ rawset(_G,"TK27_HP_CONTROL",control)
+ return true
+end
+local s=[====[
+local function apply(k,on)
+-- Old saved macros must not reactivate retired features.
+if ({range=true,armor=true,rarity=true,memory=true,forest=true,abigail=true})[k] then return end
+-- New native screen: fixed widgets; direct dispatch; no console macro or remote catalog in main menu.
+if k=="menu" then
+ local p=assert(ThePlayer,"Войди в мир")
+ local existing=rawget(_G,"TK_NATIVE_SCREEN")
+ if existing and existing.inst and existing.inst:IsValid() then return existing end
+ local Screen=require("widgets/screen");local Widget=require("widgets/widget")
+ local Image=require("widgets/image");local Text=require("widgets/text");local IB=require("widgets/imagebutton")
+ local C={bg={.12,.085,.05,1},surface={.21,.15,.095,1},line={.53,.39,.23,1},ink={.97,.91,.77,1},muted={.76,.70,.57,1},amber={.95,.76,.42,1},teal={.62,.83,.40,1},green={.27,.39,.18,1},red={1,.40,.30,1},button={.24,.17,.105,1},dark={.16,.105,.055,1}}
+ local sections={
+  {"Бой",{"mobhp","boss","zones","alerts","damage","heal","speed","buff"}},
+  {"Свет",{"light","fuel","localburn","fire","day"}},
+  {"Добыча",{"gather","fishing","warehouse"}},
+  {"Огород",{"till","farm","crop"}},
+  {"Кухня",{"kitchen","cook","smartpot","food","book"}},
+  {"Бифало",{"beef","ride"}},
+  {"Избранное",{}},
+  {"Настройки",{"opacity","panels","hpmode","healprofile","mover","restore","advanced","hpcheck"}}
+ }
+ -- title, description, guidance, icon, host-only (unless explicitly noted)
+ local defs={
+  zones={"Зоны атак","Зоны удара и подсказка отхода","Оценка по состоянию босса, не гарантия безопасного пути.","spear"},
+  alerts={"Предупреждения","Время начала атаки","Предупреждает о видимой подготовке атаки.","horn"},
+  warehouse={"Умный склад","Сканирование и разгрузка по сундукам","Открой сундуки при сканировании; затем нажми Склад.","treasurechest"},
+  mobhp={"HP существ","Здоровье над существами","Только настоящие HP. На чужом сервере нужны данные хоста.","healingsalve",false},
+  boss={"HP босса","Отдельная шкала с точным здоровьем","Хост/администратор или подписка на HP хоста.","deerclops_eyeball",false},
+  damage={"Числа урона","Показ фактических попаданий","Требуются права хоста или администратора.","spear",true},
+  heal={"Автолечение","Еда при снижении здоровья","Работает после закрытия меню. Порог в настройках.","perogies"},
+  speed={"Оружие и скорость","Смена оружия и трости","Нужны подходящие предметы в инвентаре.","cane"},
+  buff={"Эффекты","Таймеры действующих эффектов","Требуются права хоста или администратора.","jellybeans",true},
+  light={"Автосвет","Экипирует свет в темноте","Нужна свободная рука и источник света.","lantern"},
+  fuel={"Заправка фонаря","Добавляет топливо при низком заряде","Нужен фонарь и светлячки или лампочки.","lightbulb"},
+  localburn={"Остаток света","Таймер экипированного источника","Отображается при наличии подходящего предмета.","minerhat"},
+  fire={"Время горения","Таймер ближайших источников огня","Требуются права хоста или администратора.","torch",true},
+  day={"Смена суток","Время до следующей фазы","Информация о текущем времени мира.","pocketwatch_recall"},
+  gather={"Автосбор","Сбор предметов и растений","После включения выбери режим на кнопке HUD.","backpack"},
+  fishing={"Авторыбалка","Обычная рыбалка на пруду","Нужны удочка и подходящий пруд.","fishingrod"},
+  till={"Вспашка","Сетка лунок 3×3, 10 или 2×2","Возьми мотыгу, затем нажми ПУСК на HUD.","farm_hoe"},
+  farm={"Автоогород","Большие овощи, семена, уход и сбор","Встань на грядку и нажми нужную кнопку на HUD.","seeds"},
+  crop={"План посадки","Сезон, питание, влажность","Краткий гид на текущей грядке.","gardeneerhat"},
+  kitchen={"Умная кухня","Партии до 10 казанов / 100 порций","Открой пустой казан и панель кухни.","meatballs"},
+  cook={"Результат казана","Предварительный результат рецепта","Открой казан и добавь ингредиенты.","cookpot"},
+  smartpot={"Подбор рецептов","Подходящие ингредиенты","Открой казан для подсказок.","cookbook"},
+  food={"Свойства еды","Здоровье, сытость и рассудок","Точные данные у хоста; у клиента возможна оценка.","meatballs"},
+  book={"Рецепты Варли","Панель рецептов","Выбери рецепт на HUD.","portablecookpot_item"},
+  beef={"Показатели бифало","Приручение, послушание, сытость","Требуются права хоста или администратора.","beef_bell",true},
+  ride={"Таймер езды","Время верхом","Требуются права хоста или администратора.","saddle_basic",true},
+  opacity={"Видимость HUD","Прозрачность собственных панелей","Цикл: 35%, 60%, 85%.","gears"},
+  panels={"Панели HUD","Скрыть или восстановить панели","Не останавливает автоматизацию и HP.","gears"},
+  hpmode={"Подпись HP","Числа, проценты или только шкала","Применяется к полоскам существ.","healingsalve"},
+  healprofile={"Порог лечения","Настроить автоматическое лечение","25→60%, 35→70%, 50→85%.","perogies"},
+  mover={"Положение HUD","Открыть редактор кнопок","Сохраняет положение и масштаб.","gears"},
+  restore={"Восстановить профиль","Включить сохранённые команды","Только команды, сохранённые в этой версии.","gears"},
+  advanced={"Внешние команды","Оригинальный менеджер дополнительных команд","Отдельный инструмент; основные команды работают без него.","gears"},
+  hpcheck={"Диагностика HP","Проверить подключение HP","Показывает две строки диагностики только на твоём клиенте.","healingsalve"}
+ }
+ local special={opacity=true,panels=true,hpmode=true,healprofile=true,mover=true,restore=true,advanced=true,hpcheck=true}
+ local panelOnly={warehouse=true,gather=true,till=true,farm=true,kitchen=true,smartpot=true,book=true,crop=true,cook=true}
+ local function valid(w) return w and w.inst and w.inst:IsValid() end
+ local function host()
+  if TheWorld and TheWorld.ismastersim then return true end
+  if TheNet and type(TheNet.GetIsServerAdmin)=="function" then local ok,v=pcall(TheNet.GetIsServerAdmin,TheNet);if ok then return not not v end end
+  return nil
+ end
+ local function installed(key)
+  local q=p._mq4 or {};local a=p._mq6 or {};local f=p._mq7 or {};local t=p._mq178r or {}
+  if key=="zones" or key=="alerts" then return p._tkDanger and p._tkDanger[key]==true and p._tkDanger.task~=nil end
+  if key=="warehouse" then return p._tkWarehouse and p._tkWarehouse.task~=nil end
+  if key=="mobhp" then return q.mobhpTask~=nil end
+  if key=="boss" then return valid(q.boss) and q.anim~=nil end
+  if key=="damage" then return q.damageanim~=nil end
+  if key=="beef" then return valid(q.beef) and q.beefvis~=nil end
+  if key=="cook" then return q.cooktask~=nil and valid(q.cook) end
+  if key=="food" then return q.foodvalues~=nil and q.handlers and q.handlers.food~=nil end
+  if key=="buff" or key=="fire" or key=="ride" then return q[key.."vis"]~=nil and valid(q[key]) end
+  if key=="light" or key=="fuel" then return q[key.."task"]~=nil end
+  if key=="kitchen" then return p._mqkitchen and p._mqkitchen.task~=nil end
+  if key=="speed" or key=="fishing" or key=="heal" then return t[key] and t[key].task~=nil and valid(p["_mq4auto_"..key]) end
+  if key=="localburn" or key=="day" or key=="gather" then return a[key.."task"]~=nil and valid(p["_mq4local"..key]) end
+  if key=="till" or key=="farm" or key=="crop" or key=="smartpot" or key=="book" then return f[key.."task"]~=nil and valid(p["_mq4farm"..key]) end
+  return false
+ end
+ p._tkErrors=p._tkErrors or {}
+ local function status(key)
+  if special[key] then return "Настройка",C.muted end
+  if p._tkErrors[key] then return "Ошибка",C.red end
+  if not installed(key) then
+   if defs[key][5] and host()~=true and not (p._tkShared and p._tkShared[key]) then return "Нет прав",C.amber end
+   return "Выкл.",C.muted
+  end
+  if p._mqpause and (key=="speed" or key=="fishing" or key=="heal" or key=="gather" or key=="till" or key=="farm" or key=="light" or key=="fuel" or key=="kitchen" or key=="warehouse") then return "Пауза",C.amber end
+  if (key=="speed" or key=="fishing" or key=="heal") and p._mq178r[key] and not p._mq178r[key].active then return "Стоп на HUD",C.amber end
+  if key=="mobhp" then local q=p._mq4 or {};if not TheWorld.ismastersim and (not q.mobhpDataAt or GetTime()-q.mobhpDataAt>3.5) and (not q.mobhpLocalAt or GetTime()-q.mobhpLocalAt>1) then return p._tkPopup27 and not p._tk27Ready and "Нет связи" or "Нет данных",C.amber end end
+  if key=="boss" then local w=(p._mq4 or {}).boss;if w and (not w.got or GetTime()-(w.last or 0)>7) then return p._tkPopup27 and not p._tk27Ready and "Нет связи" or "Нет данных",C.amber elseif w and not w.id then return "Нет босса",C.muted end end
+  if key=="boss" or key=="beef" then local w=(p._mq4 or {})[key];if w and not w.got then return "Жду данные",C.amber end end
+  if panelOnly[key] then return "Панель готова",C.teal end
+  return "Вкл.",C.teal
+ end
+ local function report(key,err) p._tkErrors[key]=tostring(err or "неизвестная ошибка");Networking_SystemMessage("Toolkit / "..key..": "..p._tkErrors[key]) end
+ rawset(_G,"TK_REPORT",function(key,err) if ThePlayer==p then report(key,err) end end)
+ local function writeSet(name,set)
+  local a={};for key,val in pairs(set) do if val then a[#a+1]=key end end;table.sort(a)
+  TheSim:SetPersistentString(name,table.concat(a,","),false)
+ end
+ local function readSet(name,cb)
+  local migration={["M4-23"]="speed",["M4-25"]="heal",["M4-1"]="boss",["M4-6"]="damage",["M4-7"]="buff",["17"]="mobhp",["M4-3"]="light",["M4-8"]="fuel",["M4-11"]="localburn",["M4-9"]="fire",["M4-12"]="day",["M4-16"]="gather",["M4-24"]="fishing",["M4-17"]="till",["M4-18"]="farm",["M4-19"]="crop",["M4-28"]="kitchen",["M4-2"]="cook",["M4-20"]="smartpot",["M4-5"]="food",["M4-22"]="book",["M4-4"]="beef",["M4-10"]="ride"}
+  TheSim:GetPersistentString(name,function(ok,v) local out={};if ok and v then for key in v:gmatch("[^,]+") do key=migration[key] or key;if defs[key] and not special[key] then out[key]=true end end end;cb(out) end)
+ end
+ local function run(key,on)
+  if ThePlayer~=p or not p:IsValid() then return false,"Мир сменился" end
+  if on and defs[key] and defs[key][5] and host()~=true and not (p._tkShared and p._tkShared[key]) then return false,"Нужны права хоста/администратора" end
+  if p._tkShared and p._tkShared[key] then p._tkShareSuppress=p._tkShareSuppress or {};p._tkShareSuppress[key]=not on or nil;if not on and p._tkShareAuto then p._tkShareAuto[key]=nil end end
+  p._tkErrors[key]=nil
+  if on and rawget(_G,"TK_HUD_HIDDEN") and (panelOnly[key] or key=="speed" or key=="heal" or key=="fishing") then local setter=rawget(_G,"TK_SET_HIDDEN");if setter then setter(false,true) end end
+  local called,ret,why=pcall(apply,key,on)
+  if not called or ret==false then local e=called and why or ret;report(key,e);return false,tostring(e) end
+  -- Built-in module setup is synchronous from the staged cache. Explicitly
+  -- verify that it created a task / widget instead of trusting macro state.
+  if on and not installed(key) then local e="Не создан обработчик команды";report(key,e);return false,e end
+  if not on and installed(key) then local e="Команда не остановилась";report(key,e);return false,e end
+  return true
+ end
+ rawset(_G,"TK_RUN_DIRECT",run)
+ -- Compact in-world crafting-style panel: each item is one toggle, no second view.
+ local FIX=rawget(_G,"TK_FIX_BUTTON");local COLOR=rawget(_G,"TK_BUTTON_COLOUR");local MAKE=rawget(_G,"TK_MAKE_BUTTON")
+ local FRAME=rawget(_G,"TK_DRAW_FRAME");local HAS=rawget(_G,"TK_HAS_ASSET")
+ local function rect(parent,x,y,w,h,col)
+  local im=parent:AddChild(Image("images/global.xml","square.tex"));im:SetPosition(x,y,0);im:ScaleToSize(w,h);im:SetTint(unpack(col));im:SetClickable(false);return im
+ end
+ local function label(parent,x,y,size,str,col,width,font)
+  local t=parent:AddChild(Text(font or CHATFONT or UIFONT or NUMBERFONT,size,str or ""));t:SetPosition(x,y,0);t:SetColour(unpack(col or C.ink));t:SetClickable(false)
+  if width and t.SetRegionSize then t:SetRegionSize(width,size+12);t:SetHAlign(ANCHOR_MIDDLE) end
+  return t
+ end
+ local function button(parent,x,y,w,h,str,fn,kind,size)
+  local b=MAKE and MAKE(parent,w,h,kind or "gold") or parent:AddChild(IB("images/global.xml","square.tex","square.tex","square.tex"))
+  if FIX then FIX(b,w,h) else b.scale_on_focus=false;b.move_on_click=false;b.size_x=w;b.size_y=h;b.image:ScaleToSize(w,h) end
+  b:SetPosition(x,y,0)
+  local dark=kind~="row" and kind~="slot";local t=label(b,0,0,size or 21,str,dark and C.dark or C.ink,w-8)
+  b:SetOnClick(fn);return b,t
+ end
+ local function write(t,s,col)
+  if t and t._tkValue~=s then t._tkValue=s;t:SetString(s) end
+  if t and col and t._tkColor~=col then t._tkColor=col;t:SetColour(unpack(col)) end
+ end
+ local function setCol(b,c) if COLOR then COLOR(b,unpack(c)) else b.image:SetTint(unpack(c)) end end
+ local function stateText(key)
+  local state,col=status(key)
+  if key=="opacity" then state=tostring(rawget(_G,"TK_HUD_OPACITY") or 60).."%"
+  elseif key=="panels" then state=rawget(_G,"TK_HUD_HIDDEN") and "Скрыты" or "Видны"
+  elseif key=="hpmode" then state=({"Числа","Проценты","Шкала"})[tonumber(rawget(_G,"MQ18_HP_MODE")) or 1] or "Числа"
+  elseif key=="healprofile" then state=({"25 → 60%","35 → 70%","50 → 85%"})[tonumber(rawget(_G,"MQ18_HEAL_PROFILE")) or 2] or "35 → 70%"
+  elseif key=="mover" or key=="advanced" then state="Открыть"
+  elseif key=="restore" then state="Применить" end
+  return state,col
+ end
+ local glyphs={"spear","lantern","backpack","seeds","meatballs","beef_bell","amulet","gears"}
+ local filters={"filter_weapon.tex","filter_fire.tex","filter_tool.tex","filter_gardening.tex","filter_cooking.tex","filter_riding.tex","filter_favorites.tex","filter_modded.tex"}
+ local filterAtlas=rawget(_G,"CRAFTING_ICONS_ATLAS") or "images/crafting_menu_icons.xml"
+ local DRAW=rawget(_G,"TK_DRAW_IMAGE")
+ local tabNames={"Бой","Свет","Добыча","Огород","Кухня","Бифало","Избр.","Настр."}
+ local S=Class(Screen,function(self)
+  Screen._ctor(self,"ToolkitNative")
+  self.group=math.max(1,math.min(8,tonumber(p._tkGroup) or 1));self.page=1;self.favs={};self.saved={};self.rows={};self.tabs={}
+  rawset(_G,"TK_NATIVE_SCREEN",self)
+  local shade=self:AddChild(Image("images/global.xml","square.tex"));shade:SetHAnchor(ANCHOR_MIDDLE);shade:SetVAnchor(ANCHOR_MIDDLE);shade:ScaleToSize(4500,2600);shade:SetTint(.04,.025,.014,.30);shade:SetClickable(false)
+  local root=self:AddChild(Widget("ToolkitCompactRoot"));self.root=root;root:SetHAnchor(ANCHOR_MIDDLE);root:SetVAnchor(ANCHOR_MIDDLE);root:SetScaleMode(SCALEMODE_PROPORTIONAL)
+  if FRAME then FRAME(root,812,472) else rect(root,0,0,812,472,C.bg) end
+  label(root,-256,198,31,"DST Toolkit",C.ink,245,HEADERFONT or CHATFONT)
+  label(root,-115,198,20,"3.0",C.amber,90)
+  self.summary=label(root,18,198,18,"",C.muted,170)
+  local _,pause=button(root,210,198,116,43,"Пауза",function() p._mqpause=not p._mqpause;self:RefreshState() end,"gold",20);self.pause=pause
+  button(root,344,198,82,43,"X",function() self:Close() end,"gold",24)
+  rect(root,0,168,770,2,C.line)
+  local bind=rawget(_G,"MQ4_ICON_BIND")
+  for i,name in ipairs(tabNames) do
+   local idx=i;local b=button(root,-336+(i-1)*96,132,90,58,"",function() self.group=idx;p._tkGroup=idx;self.page=1;self:UpdateList() end,"filter")
+   local icon=DRAW and DRAW(b,filterAtlas,filters[i],0,9,29,29);if not icon and bind then bind(b,glyphs[i],0,9,29) end
+   local t=label(b,0,-17,17,name,C.dark,84);self.tabs[i]={b=b,t=t}
+  end
+  for i=1,6 do
+   local idx=i;local col=(i-1)%2;local row=math.floor((i-1)/2)
+   local holder=root:AddChild(Widget("ToolkitRow"..i));holder:SetPosition(-191+col*382,58-row*75,0)
+   local b=button(holder,-24,0,315,67,"",function() local item=self.rows[idx];if item.key then self:Activate(item.key) end end,"row")
+   local title=label(b,-5,12,23,"",C.ink,198)
+   local st=label(b,-5,-14,18,"",C.muted,198)
+   if DRAW then DRAW(b,"images/hud.xml","equip_slot.tex",-131,0,44,44,{1,1,1,.85}) end
+   local art=bind and bind(b,nil,-131,0,36)
+   -- The checkbox is an image, not a second clickable control; one touch anywhere on the row.
+   local tick=b:AddChild(Image("images/global.xml","square.tex"));tick:SetPosition(134,0,0);tick:SetClickable(false);tick:ScaleToSize(28,28);tick:SetTint(.46,.35,.22,1)
+   local checkText=label(b,134,0,22,"",C.ink,28)
+   local fav,ft=button(holder,158,0,42,49,"Изб.",function() local item=self.rows[idx];local key=item.key;if not key or special[key] then return end
+    self.favs[key]=not self.favs[key] or nil;self.favTouched=self.favTouched or {};self.favTouched[key]=true
+    if self.favsLoaded then writeSet("mq18_favorites",self.favs) end
+    if self.group==7 then self:UpdateList() else self:RefreshState() end
+   end,"gold",14)
+   local star=DRAW and DRAW(fav,filterAtlas,"filter_favorites.tex",0,0,25,25)
+   if star then ft:Hide() end
+   self.rows[i]={root=holder,button=b,title=title,st=st,art=art,tick=tick,checkText=checkText,fav=fav,ft=ft,star=star}
+  end
+  self.feedback=label(root,0,-145,20,"Нажми на команду, чтобы включить или выключить",C.muted,762)
+  self.prev=button(root,-330,-193,74,43,"‹",function() self.page=math.max(1,self.page-1);self:UpdateList() end,"gold",26)
+  self.pageText=label(root,-245,-193,21,"",C.ink,88)
+  self.next=button(root,-159,-193,74,43,"›",function() self.page=self.page+1;self:UpdateList() end,"gold",26)
+  self.sectionText=label(root,65,-193,22,"",C.amber,300)
+  label(root,315,-193,18,"Изб. — избранное",C.muted,158)
+  self:UpdateList()
+  readSet("mq18_favorites",function(set) if valid(self) then for key in pairs(self.favTouched or {}) do set[key]=self.favs[key] end;self.favs=set;self.favsLoaded=true;if self.favTouched then writeSet("mq18_favorites",set) end;if self.group==7 then self:UpdateList() else self:RefreshState() end end end)
+  local function adoptProfile(set)
+   if not valid(self) then return end
+   for key in pairs(self.savedTouched or {}) do set[key]=self.saved[key] end
+   self.saved=set;self.savedLoaded=true
+   if self.savedTouched then writeSet("tk_profile_21",set) end
+   self:RefreshState()
+  end
+  TheSim:GetPersistentString("tk_profile_21",function(ok,data)
+   if not valid(self) then return end
+   local set={}
+   if ok and data then for key in data:gmatch("[^,]+") do if defs[key] and not special[key] then set[key]=true end end;adoptProfile(set);return end
+   TheSim:GetPersistentString("mw_macro",function(yes,old)
+    if yes and old then for line in old:gmatch("[^\n]+") do
+     if line:find("mq4_pack",1,true) and line:find("--M",1,true) then local key=line:match('assert%(loadstring%(s%)%)%(%)%("([%w_]+)",true%)');if key and defs[key] and not special[key] then set[key]=true end end
+    end end
+    adoptProfile(set)
+   end)
+  end)
+  if self.inst.DoPeriodicTask then self.refreshTask=self.inst:DoPeriodicTask(.4,function() if valid(self) then self:RefreshState() end end) end
+ end)
+ function S:Close() if TheFrontEnd:GetActiveScreen()==self then TheFrontEnd:PopScreen() end end
+ function S:OnDestroy()
+  if self.refreshTask then self.refreshTask:Cancel();self.refreshTask=nil end
+  if rawget(_G,"TK_NATIVE_SCREEN")==self then rawset(_G,"TK_NATIVE_SCREEN",nil) end
+  if S._base.OnDestroy then S._base.OnDestroy(self) end
+ end
+ function S:OnControl(control,down)
+  if S._base.OnControl and S._base.OnControl(self,control,down) then return true end
+  if not down and control==CONTROL_CANCEL then self:Close();return true end
+  return false
+ end
+ function S:UpdateList()
+  self.list={}
+  if self.group==7 then for i=1,6 do for _,key in ipairs(sections[i][2]) do if self.favs[key] then self.list[#self.list+1]=key end end end
+  else for _,key in ipairs(sections[self.group][2]) do self.list[#self.list+1]=key end end
+  local pages=math.max(1,math.ceil(#self.list/6));self.page=math.max(1,math.min(pages,self.page))
+  for i,row in ipairs(self.rows) do
+   row.key=self.list[(self.page-1)*6+i]
+   if row.key then
+    row.root:Show();local d=defs[row.key];write(row.title,d[1])
+    if row.art and row.artKey~=d[4] then row.artKey=d[4];row.art(d[4]) end
+    if special[row.key] then row.fav:Hide() else row.fav:Show() end
+   else row.root:Hide() end
+  end
+  if #self.list==0 then write(self.feedback,"Нажми Изб. у команды, чтобы сохранить её",C.muted) else write(self.feedback,"Нажми на команду для включения / выключения",C.muted) end
+  write(self.pageText,self.page.." / "..pages);write(self.sectionText,sections[self.group][1].."  "..#self.list)
+  for i,tab in ipairs(self.tabs) do
+   local active=i==self.group
+   if tab.active~=active then
+    tab.active=active
+    local c
+    if tab.b._tkNativeTexture then c=active and {1,.93,.72,1} or {.70,.60,.44,1} else c=active and {.84,.69,.41,1} or {.57,.43,.27,1} end
+    setCol(tab.b,c);write(tab.t,tabNames[i],active and C.dark or C.dark)
+   end
+  end
+  local function pageTint(b,on) if b._tkNativeTexture then setCol(b,on and {1,1,1,1} or {.55,.49,.39,1}) else setCol(b,on and {.78,.62,.37,1} or {.37,.29,.19,1}) end end
+  pageTint(self.prev,self.page>1);pageTint(self.next,self.page<pages)
+  if pages==1 then self.prev:Hide();self.next:Hide();self.pageText:Hide() else self.prev:Show();self.next:Show();self.pageText:Show() end
+  self:RefreshState()
+ end
+ local function checkmark(row,mode)
+  if row.mark==mode then return end;row.mark=mode
+  local texture=mode=="on" and "checkbox_normal_check.tex" or "checkbox_normal.tex"
+  local native=(mode=="on" or mode=="off") and HAS and HAS("images/global_redux.xml",texture)
+  if native then
+   local ok=pcall(function()row.tick:SetTexture("images/global_redux.xml",texture);row.tick:ScaleToSize(30,30);row.tick:SetTint(1,1,1,1)end)
+   if ok then row.tick:Show();row.checkText:Hide();return end
+  end
+  if mode=="setting" then row.tick:Hide();row.checkText:Hide();return end
+  row.tick:SetTexture("images/global.xml","square.tex");row.tick:ScaleToSize(27,27)
+  row.tick:SetTint(mode=="on" and .38 or .34,mode=="on" and .52 or .24,mode=="on" and .23 or .14,1);row.tick:Show()
+  write(row.checkText,mode=="on" and "+" or mode=="error" and "!" or "–",C.ink);row.checkText:Show()
+ end
+ function S:RefreshState()
+  local count=0;for key in pairs(defs) do if not special[key] and installed(key) then count=count+1 end end
+  write(self.summary,"Вкл.: "..count);write(self.pause,p._mqpause and "Продолж." or "Пауза")
+  for _,row in ipairs(self.rows) do if row.key then
+   local value,col=stateText(row.key);write(row.st,value,col)
+   local active=installed(row.key)
+   local mode=special[row.key] and "setting" or p._tkErrors[row.key] and "error" or active and "on" or "off"
+   checkmark(row,mode)
+   local colkey=mode=="on" and "on" or mode=="error" and "error" or "off"
+   if row.colkey~=colkey then
+    row.colkey=colkey;local c
+    if row.button._tkNativeTexture then c=mode=="on" and {.85,1,.65,1} or mode=="error" and {1,.66,.55,1} or {1,1,1,.83}
+    else c=mode=="on" and {.24,.30,.16,.98} or mode=="error" and {.39,.17,.12,1} or {.23,.17,.115,.96} end
+    setCol(row.button,c)
+   end
+   local isfav=not not self.favs[row.key]
+   if row.star then
+    if row.isfav~=isfav then row.star:SetTint(isfav and 1 or .52,isfav and .85 or .45,isfav and .37 or .26,1);row.isfav=isfav end
+   else write(row.ft,isfav and "−" or "Изб.",C.dark) end
+  end end
+  if self.lastKey and p._tkErrors[self.lastKey] then write(self.feedback,"Ошибка: "..tostring(p._tkErrors[self.lastKey]):sub(1,130),C.red) end
+ end
+ function S:Activate(key)
+  if not key then return end;self.lastKey=key
+  if special[key] then
+   if key=="hpcheck" then local f=rawget(_G,"TK_HP_CHECK");if f then f();self:Close() end;return
+   elseif key=="opacity" then local n=tonumber(rawget(_G,"TK_HUD_OPACITY")) or 60;local f=rawget(_G,"TK_SET_OPACITY");if f then f(n==35 and 60 or n==60 and 85 or 35,true) end
+   elseif key=="panels" then local f=rawget(_G,"TK_SET_HIDDEN");if f then f(not rawget(_G,"TK_HUD_HIDDEN"),true) end
+   elseif key=="hpmode" then local v=(tonumber(rawget(_G,"MQ18_HP_MODE")) or 1)%3+1;rawset(_G,"MQ18_HP_MODE",v);TheSim:SetPersistentString("mq18_hp_mode",tostring(v),false)
+   elseif key=="healprofile" then local v=(tonumber(rawget(_G,"MQ18_HEAL_PROFILE")) or 2)%3+1;rawset(_G,"MQ18_HEAL_PROFILE",v);TheSim:SetPersistentString("mq18_heal_profile",tostring(v),false)
+   elseif key=="mover" then self:OpenMover();return
+   elseif key=="advanced" then self:Close();local ok,e=pcall(apply,"legacy_menu");if not ok then Networking_SystemMessage(tostring(e)) end;return
+   elseif key=="restore" then local okn,errn=0,0;for feature in pairs(self.saved) do if not installed(feature) then local yes=run(feature,true);if yes then okn=okn+1 else errn=errn+1 end end end
+    write(self.feedback,"Восстановлено: "..okn.." · ошибок: "..errn,errn>0 and C.amber or C.teal);self:RefreshState();return
+   end
+   write(self.feedback,"Настройка сохранена",C.teal);self:RefreshState();return
+  end
+  local on=not installed(key);local ok,err=run(key,on)
+  if ok then
+   self.saved[key]=on or nil;self.savedTouched=self.savedTouched or {};self.savedTouched[key]=true;if self.savedLoaded then writeSet("tk_profile_21",self.saved) end
+   write(self.feedback,on and (panelOnly[key] and "Панель готова. Управляй ею в мире." or (defs[key][1].." — включено")) or (defs[key][1].." — выключено"),C.teal)
+  else write(self.feedback,"Ошибка: "..tostring(err):sub(1,130),C.red) end
+  self:RefreshState()
+ end
+ function S:OpenMover()
+  local f=rawget(_G,"TK_SET_HIDDEN");if rawget(_G,"TK_HUD_HIDDEN") and f then f(false,true) end
+  local opener=rawget(_G,"TK_OPEN_MOVER")
+  if not opener then write(self.feedback,"Редактор пока недоступен",C.red);return end
+  self:Close();opener()
+ end
+ local ok,screen=pcall(S);if not ok then rawset(_G,"TK_NATIVE_SCREEN",nil);error(screen) end
+ TheFrontEnd:PushScreen(screen)
+ return screen
+end
+if k=="legacy_menu" then
+ local open=rawget(_G,"TK_OPEN_ADVANCED");if not open then error("Внешний менеджер ещё не готов") end
+ open();return
+end
+local modkeys={zones="tk23_danger",alerts="tk23_danger",warehouse="tk23_warehouse",kitchen="mq18_kitchen",till="mq18_warly",farm="mq18_farm",crop="mq18_farm",smartpot="mq18_warly",book="mq18_warly",localburn="mq18_client",day="mq18_client",gather="mq18_client",speed="mq18_client",fishing="mq18_client",heal="mq18_client"}
+local storage=modkeys[k]
+if storage then
+ local p=assert(ThePlayer,"Войди в мир")
+ local cache=rawget(_G,"TK_MODULE_CACHE")
+ local function invoke(loader)
+  local feature=loader();assert(type(feature)=="function","Неверный модуль "..storage)
+  if k=="kitchen" or k=="warehouse" then return feature(on) end
+  return feature(k,on)
+ end
+ if cache and cache.player==p and cache.loaders[storage] then
+  -- No console call, HTTP request or persistent read when a button is pressed.
+  local feature=cache.features[storage]
+  if not feature then feature=cache.loaders[storage]();assert(type(feature)=="function","Неверный модуль "..storage);cache.features[storage]=feature end
+  if k=="kitchen" or k=="warehouse" then return feature(on) end
+  return feature(k,on)
+ end
+ -- Compatibility path for macros entered before the bootstrap in a new world.
+ p._tkPending=p._tkPending or {};local token=(p._tkPending[k] or 0)+1;p._tkPending[k]=token
+ TheSim:GetPersistentString(storage,function(ok,data)
+  if ThePlayer~=p or p._tkPending[k]~=token then return end
+  local called,err=pcall(function() assert(ok and data,"Запусти Toolkit 3.0");invoke(assert(loadstring(data))) end)
+  if not called then local report=rawget(_G,"TK_REPORT");if report then report(k,err) else Networking_SystemMessage(tostring(err)) end end
+ end)
+ return true
+end
+local p=assert(ThePlayer,'Enter your world first')
+local h=ChatHistory
+local Q=p._mq4 or {}
+p._mq4=Q
+local function note(s)
+ if s:match(' enabled$') or s:match(' off$') then return end
+ Networking_SystemMessage('Toolkit: '..s)
+end
+local function cancel(t,key) if t[key] then t[key]:Cancel();t[key]=nil end end
+local function kill(w) if w then w:Kill() end end
+local function text(w,size,s,font) local t=w:AddChild(require('widgets/text')(font or CHATFONT or UIFONT or NUMBERFONT,size,s));t:SetClickable(false);return t end
+local function panel(name,anchor,y)
+local w=p.HUD:AddChild(require('widgets/widget')(name));w:SetHAnchor(ANCHOR_MIDDLE);w:SetVAnchor(anchor);w:SetPosition(0,y,0);w:SetClickable(false);w:Hide();return w
+end
+-- Anchor belongs to a stationary parent; the actual panel has ordinary local
+-- position and scale, exactly as the mover expects.
+local function movablePanel(key,name,y)
+local root=p.HUD:AddChild(require('widgets/widget')(name..'Anchor'))
+root:SetHAnchor(ANCHOR_MIDDLE);root:SetVAnchor(ANCHOR_TOP);root:SetPosition(0,0,0);root:SetClickable(false)
+local w=root:AddChild(require('widgets/widget')(name))
+w:SetPosition(0,y,0);w:SetClickable(false);w:Hide()
+Q[key..'root']=root
+local mark=rawget(_G,'TK_HUD_MARK');if mark then mark(w) end;local anchorfn=rawget(_G,'TK_HUD_ANCHOR');if anchorfn then anchorfn(root) end
+return w
+end
+local function icon(w,prefab,x,y,size,slot)
+local I=require('widgets/image')
+if slot then
+local ok,b=pcall(function() return w:AddChild(I('images/hud.xml','equip_slot.tex')) end)
+if ok and b then b:SetPosition(x,y,0);b:ScaleToSize(size+12,size+12);b:SetClickable(false);local tint=rawget(_G,'TK_HUD_TINT');if tint then tint(w,b,1,1,1,.65,'panel') end end
+end
+local bind=rawget(_G,"MQ4_ICON_BIND")
+if bind then return bind(w,prefab,x,y,size) end
+local t=text(w,15,'');t:SetPosition(x,y,0)
+local function set(n) t:SetString(n and n:sub(1,4):upper() or '') end
+set(prefab)
+return set
+end
+local function editing() return rawget(_G,'MW_BP_SCREEN')~=nil end
+local function actionready()
+ if p._mqpause or p:HasTag('playerghost') or editing() or TheFrontEnd:GetActiveScreen()~=p.HUD or (p._mq7 and (p._mq7.farmoptions or p._mq7.tilling or (p._mq7.farmmode or 0)>0)) or (p._mqkitchen and (p._mqkitchen.active or p._mqkitchen.options)) or (p._tkWarehouse and (p._tkWarehouse.active or p._tkWarehouse.pending)) then return nil end
+ local inv=p.replica.inventory;local pc=p.components.playercontroller
+ if not inv or not pc or not pc:IsEnabled() or pc:IsBusy() or pc:IsDoingOrWorking() or pc.placer or pc.deployplacer or inv:GetActiveItem() or inv:IsHeavyLifting() or p:GetBufferedAction() or pc.directwalking or pc.dragwalking or p:HasTag('moving') or p:HasTag('attack') then return nil end
+ if inv.classified and inv.classified.IsBusy and inv.classified:IsBusy() then return nil end
+ if p.replica.rider and p.replica.rider:IsRiding() then return nil end
+ if p._mq6 and p._mq6.gatherpending then return nil end
+ local manual=rawget(_G,'TK_MANUAL_BUSY');if manual and manual(p) then return nil end
+ local a=p._mq178r
+ if a and a.fishing and a.fishing.active then return nil end
+ if a then for _,q in pairs(a) do if type(q)=='table' and (q.wait or q.equipwait) then return nil end end end
+ return pc,inv
+end
+local function netid(e)
+ if not e then return nil end
+ if TheWorld.ismastersim then return e.GUID end
+ if not e.Network then return nil end
+ local ok,id=pcall(function() return e.Network:GetNetworkID() end);id=ok and tonumber(id) or nil
+ return id and id>0 and id or nil
+end
+local function finite(n) return type(n)=='number' and n==n and n<math.huge and n>-math.huge end
+local function healthpair(a,b)
+ if finite(a) and finite(b) and a>=0 and b>0 then return a,b end
+end
+local HP_BOSSES={}
+for n in ("deerclops deerclops_mutated bearger bearger_mutated moose dragonfly klaus beequeen toadstool toadstool_dark antlion stalker_atrium stalker alterguardian_phase1 alterguardian_phase2 alterguardian_phase3 eyeofterror twinofterror1 twinofterror2 nightmarewerepig stalker_forest crabking malbatross warg warg_mutated spat leif leif_sparse spiderqueen lordfruitfly daywalker daywalker2 shadowthrall_hands shadowthrall_horns shadowthrall_wings shadowthrall_mouth shadowthrall_parasite mutateddeerclops mutated_deerclops mutatedbearger mutated_bearger mutatedwarg mutated_warg minotaur ancientguardian shadow_knight shadow_rook shadow_bishop sharkboi"):gmatch("%S+") do HP_BOSSES[n]=true end
+local function healthBoss(e)
+ return e and (HP_BOSSES[e.prefab] or e:HasTag("epic") or e:HasTag("boss") or e:HasTag("deerclops") or e:HasTag("bearger") or e:HasTag("minotaur") or e:HasTag("spiderqueen"))
+end
+local function healthEntity(e)
+ if e and e.entity and type(e.entity.IsVisible)=="function" then local ok,v=pcall(e.entity.IsVisible,e.entity);if ok and v==false then return false end end
+ return e and e~=p and e:IsValid() and not e:HasTag("INLIMBO") and not e:HasTag("FX") and not e:HasTag("playerghost") and not e:HasTag("isdead") and not e:HasTag("wall") and not e:HasTag("structure")
+end
+local function readActualHP(e,checked)
+ if not checked and not healthEntity(e) then return end
+ local h=e.components and e.components.health
+ if h then
+  if type(h.IsDead)=="function" then local ok,dead=pcall(h.IsDead,h);if ok and dead then return end end
+  local a,b=healthpair(h.currenthealth,h.maxhealth)
+  if a then return a,b end
+ end
+ local r=e.replica and e.replica.health;local c=r and r.classified
+ if c and c.currenthealth and c.maxhealth then
+  local ok,a,b=pcall(function() return c.currenthealth:value(),c.maxhealth:value() end)
+  if ok then return healthpair(a,b) end
+ end
+end
+local function entities(radius)
+ local x,y,z=p.Transform:GetWorldPosition()
+ return TheSim:FindEntities(x,y,z,radius,nil,{"INLIMBO","FX","playerghost","isdead","wall","structure"}) or {}
+end
+local function localBoss()
+ local best,dist
+ for _,e in ipairs(entities(30)) do
+  if healthEntity(e) and healthBoss(e) then
+   local a,b=readActualHP(e,true)
+   if a and a>0 then
+    local d=p:GetDistanceSqToInst(e)
+    local c=p.components and p.components.combat
+    local ec=e.components and e.components.combat
+    if (c and c.target==e) or (ec and ec.target==p) then d=d-1000 end
+    if not dist or d<dist then best={e=e,a=a,b=b};dist=d end
+   end
+  end
+ end
+ return best
+end
+local function hpnum(v)
+ if v>0 and v<.05 then return '<0.1' end
+ if math.abs(v-math.floor(v+.5))<.005 then return tostring(math.floor(v+.5)) end
+ return string.format('%.1f',v)
+end
+local function visible(w,hasdata)
+w._mq4present=not not hasdata
+local want=not not (hasdata or editing());if w._tkShown~=want or (type(w.shown)=='boolean' and w.shown~=want) then w._tkShown=want;if want then w:Show() else w:Hide() end end
+end
+local function register(w,key)
+p[key]=w;w.MW_bs=1;local mark=rawget(_G,'TK_HUD_MARK');if mark then mark(w) else w:SetScale(1) end
+local function valid() return p[key]==w and w.inst and w.inst:IsValid() end
+TheSim:GetPersistentString('mw_bp_pos',function(ok,s)
+if not valid() or not ok or not s then return end
+for line in s:gmatch('[^\n]+') do
+local k,x,y=line:match('^([^=]+)=([%-%d%.]+),([%-%d%.]+)$')
+if k==key and tonumber(x) and tonumber(y) then w:SetPosition(tonumber(x),tonumber(y),0);break end
+end
+end)
+TheSim:GetPersistentString('mw_bp_mult',function(ok,s)
+if not valid() or not ok or not s then return end
+for line in s:gmatch('[^\n]+') do
+local k,v=line:match('^([^=]+)=([%d%.]+)$')
+if k==key and tonumber(v) then local m=math.max(.25,math.min(4,tonumber(v)));w.MW_mult=m;w:SetScale(m,m,m);break end
+end
+end)
+end
+local function tick(key,interval,fn)
+Q[key]=p:DoPeriodicTask(interval,function()
+ if ThePlayer~=p or not p:IsValid() then cancel(Q,key);return end
+ local ok,e=pcall(fn)
+ if not ok then
+  cancel(Q,key)
+  if key=='mobhpTask' and Q.mobhpRoot then if Q.mobhpRoot.StopUpdating then Q.mobhpRoot:StopUpdating() end;kill(Q.mobhpRoot);Q.mobhpRoot=nil;Q.mobhpBars=nil;Q.handlers.mobhp=nil end
+  local w=Q[k];if w and w.inst and w.inst:IsValid() then if w.StopUpdating then w:StopUpdating() end;w:Hide() end
+  local report=rawget(_G,'TK_REPORT');if report then report(k,e) else note(key..': '..tostring(e)) end
+ end
+end,0)
+end
+local function route(m)
+ if type(m)~='string' then return false end
+ local id=m:sub(1,4)
+ if id=='M5X:' then
+  local q=ThePlayer and ThePlayer._mq4;local key,payload=m:sub(5):match('^([^:]+):(.*)$')
+  local fn=q and q.handlers and q.handlers[key]
+  if fn then local ok,e=pcall(fn,payload);if ok and payload:sub(1,6)~='error:' and p._tkErrors then p._tkErrors[key]=nil end;if not ok then local report=rawget(_G,'TK_REPORT');if report then report(key,e) else note(tostring(e)) end end end
+  return true
+ end
+ if id=='M4B:' or id=='M4F:' then
+  local q=ThePlayer and ThePlayer._mq4;local key=id=='M4B:' and 'boss' or 'beef';local w=q and q[key]
+  if w and w.recv then local ok,e=pcall(w.recv,w,m:sub(5));if not ok then w:Hide();local report=rawget(_G,'TK_REPORT');if report then report(key,e) else note(tostring(e)) end end end;return true
+ end
+ return false
+end
+rawset(_G,'TK_LOCAL_DATA',route)
+local function admin()
+ if TheWorld and TheWorld.ismastersim then return true end
+ if TheNet and type(TheNet.GetIsServerAdmin)=='function' then local ok,v=pcall(TheNet.GetIsServerAdmin,TheNet);if ok then return not not v end end
+ return nil
+end
+local function privateUser()
+ local uid=p.userid
+ if (type(uid)~='string' or uid=='') and TheNet and type(TheNet.GetUserID)=='function' then local ok,v=pcall(TheNet.GetUserID,TheNet);if ok then uid=v end end
+ return type(uid)=='string' and uid~='' and uid or nil
+end
+local function hook()
+ if (TheWorld and TheWorld.ismastersim) or p._tkPopup27 then return end
+ assert(CLIENT_MOD_RPC and CLIENT_MOD_RPC.DST_Toolkit_23 and CLIENT_MOD_RPC.DST_Toolkit_23.Data,'Адресный RPC недоступен')
+end
+local function remote(code)
+ if TheWorld and TheWorld.ismastersim then
+  assert(loadstring('local p=ThePlayer;local _mq_local=true;local TK_SERVER_DATA=TK_LOCAL_DATA;'..code))()
+ else
+  if admin()~=true then error('Нужны права хоста/администратора') end
+  assert(TheNet and TheNet.SendRemoteExecute,'Серверный вызов недоступен')
+  local uid=assert(privateUser(),'Нет ID своего игрока; серверный вызов отключён')
+  if p._tkPopup27 then
+   local direct=rawget(_G,'TK29_INLINE_REMOTE');if direct then local ok=direct(p,code);if ok then return end end
+  end
+  local pre='local _tk_uid='..string.format('%q',uid)..';local p;for _,v in ipairs(AllPlayers or {}) do if v.userid==_tk_uid then p=v;break end end;if not p then local v=ConsoleCommandPlayer();if v and v.userid==_tk_uid then p=v end end;if not p or not p:IsValid() then return end;local _mq_local=false;'
+  local private=[=[
+local function TK_SERVER_DATA(m)
+ if type(m)~='string' or #m==0 or #m>8192 or not p or not p:IsValid() or p.userid~=_tk_uid then return false end
+ if CLIENT_RPC and CLIENT_RPC.ShowPopup and type(SendRPCToClient)=='function' then
+  local svc=rawget(_G,'TK_SHARE_SERVER')
+  if svc and svc.native and svc.native[_tk_uid] then local ok,v=pcall(SendRPCToClient,CLIENT_RPC.ShowPopup,_tk_uid,1,'dst_toolkit_hp_popup27',true,'DATA',m);if ok and v~=false then return true end end
+ end
+ local r=CLIENT_MOD_RPC and CLIENT_MOD_RPC.DST_Toolkit_23 and CLIENT_MOD_RPC.DST_Toolkit_23.Data
+ if not r or type(SendModRPCToClient)~='function' then return false end
+ local ok,value=pcall(SendModRPCToClient,r,_tk_uid,m);return ok and value~=false
+end
+]=]
+  local source=rawget(_G,"TK_SHARE_SERVER_INIT") or rawget(_G,"TK_SHARE_SERVER_SOURCE") or ""
+  local init=p._tkServerReady and '' or ('if not TK_SHARE_SERVER or TK_SHARE_SERVER.version~=27 then '..source..' end;')
+  local send=assert(rawget(_G,'TK26_SEND_REMOTE'),'Нет серверного канала');local ok,e=send(p,pre..init..private..code);if not ok then error(e or 'Серверный вызов не отправлен') end
+ end
+end
+local function shareFlag(key,on)
+ if p._tkApplyingShare or admin()~=true then return end
+ if p._tkPopup27 then
+  local control=rawget(_G,'TK27_HP_CONTROL');if control then control(key,on);return end
+ end
+ if TheWorld.ismastersim then local svc=rawget(_G,'TK_SHARE_SERVER');if svc then pcall(svc.setFlag,svc,p,key,on) end
+ else pcall(remote,'if TK_SHARE_SERVER then TK_SHARE_SERVER:setFlag(p,'..string.format('%q',key)..','..tostring(not not on)..') end') end
+end
+local function server(key,period,prefix,scan)
+ local code='if p.'..key..' then p.'..key..':Cancel();p.'..key..'=nil end;'
+ if scan then
+  if not (TheWorld and TheWorld.ismastersim) then hook() end
+  local body='local function scan() '..scan..' end;'
+  if not TheWorld.ismastersim and p._tkPopup27 and admin()==true then
+   local direct=rawget(_G,'TK29_INLINE_REMOTE')
+   local def='TK29Scans=TK29Scans or {};TK29Scans['..string.format('%q',key)..']=function(p) local _mq_local=false;'..scan..' end'
+   if direct and direct(p,def,true) then body='local function scan() return TK29Scans['..string.format('%q',key)..'](p) end;' end
+  end
+  local heartbeat=prefix=='M5X:mobhp:' and 1.5 or 5
+  code=code..body..'local last,lastsent; p.'..key..'=p:DoPeriodicTask('..period..',function() if not p:IsValid() then return end;local ok,m=pcall(scan);if not ok then m="error:"..tostring(m);p.'..key..':Cancel();p.'..key..'=nil end;if type(m)=="string" and (m~=last or (not lastsent or GetTime()-lastsent>='..heartbeat..')) then last=m;lastsent=GetTime();TK_SERVER_DATA('..string.format('%q',prefix)..'..m) end end,0)'
+ end
+ remote(code)
+end
+local function watchdog(w)
+p:DoTaskInTime(6,function() if Q[k]==w and not w.got then local r=rawget(_G,'TK_REPORT');if r then r(k,'Нет ответа сервера') else note(k..': no server data') end end end)
+end
+local function name(n) return STRINGS.NAMES[n:upper()] or n end
+-- Presentation only: short warm hit glint / green healing glint. Exact numeric
+-- HP always comes straight from the existing authoritative receiver.
+local function vitalLight(o,now,r,g,b)
+ local f=math.max(0,1-(now-(o.flashAt or -1000))/.36)
+ f=math.floor(f*f*20+.5)/20
+ local age=math.max(0,math.min(1,(now-(o.birth or now))/.18))
+ local a=.78+.22*math.floor(age*12+.5)/12
+ local rr,gg,bb=o.heal and .56 or 1,o.heal and 1 or .84,o.heal and .70 or .51
+ local mix=.66*f
+ if o.lightR~=r or o.lightG~=g or o.lightB~=b or o.lightA~=a or o.lightF~=f or o.lightHeal~=o.heal then
+  o.lightR,o.lightG,o.lightB,o.lightA,o.lightF,o.lightHeal=r,g,b,a,f,o.heal
+  o.fill:SetTint(r+(rr-r)*mix,g+(gg-g)*mix,b+(bb-b)*mix,a)
+  o.shine:SetTint(1,.92,.72,.13+.38*f)
+ end
+end
+if k=='boss' then
+cancel(Q,'anim');cancel(Q,'bossLocalTask');cancel(p,'_epanim');if p._bHUD and p._bHUD~=Q.boss then kill(p._bHUD) end;kill(Q.boss);Q.boss=nil;p._bHUD=nil
+if not on then if TheWorld.ismastersim then cancel(p,'_bossTask') elseif admin()==true and not p._tkPopup27 and not p._tkApplyingShare then pcall(server,'_bossTask',.5,'M4B:') end;shareFlag('boss',false);note('Boss HP off');return end
+local sharedBoss=p._tkShared and p._tkShared.boss and p._tkApplyingShare or (p._tkShared and p._tkShared.boss and admin()~=true)
+
+local w=panel('EpicHP',ANCHOR_BOTTOM,200);Q.boss=w;p._bHUD=w
+local style=rawget(_G,"MQ4_THEME_CARD");if style then pcall(style,w,0,1,530,68) end
+w:SetScale(1)
+w.tail=w:AddChild(require('widgets/image')('images/ui.xml','white.tex'));w.tail:SetTint(.95,.68,.30,.85);w.tail:SetClickable(false)
+w.fill=w:AddChild(require('widgets/image')('images/ui.xml','white.tex'));w.fill:SetTint(.82,.31,.18,.94);w.fill:SetClickable(false)
+w.shine=w:AddChild(require('widgets/image')('images/ui.xml','white.tex'));w.shine:SetTint(1,.92,.72,.13);w.shine:SetClickable(false)
+w.title=text(w,32,'',HEADERFONT);w.title:SetPosition(0,12,0);w.title:SetColour(.98,.90,.70,1)
+w.hp=text(w,25,'');w.hp:SetPosition(0,-12,0)
+function w:recv(m,origin)
+if m:sub(1,6)=='error:' then self.got=false;self.id=nil;self:Hide();return end
+self.got=true;self.last=GetTime();self.source=origin or "remote"
+if p._tkErrors then p._tkErrors.boss=nil end
+local n,a,b,id=m:match('^([^|]+)|([%d%.]+)|([%d%.]+)|(%d+)$')
+local cur,mx=healthpair(tonumber(a),tonumber(b));if not n or not cur or cur<=0 then self.id=nil;self:Hide();return end
+local goal=math.min(1,cur/mx);local old=self.goal
+if self.id~=id then self.v=goal;self.trail=goal;self.hold=0;self.birth=self.last;self.flashAt=nil;self.heal=nil
+elseif old and goal<old then self.trail=math.max(self.trail or self.v,self.v,old);self.hold=self.last+.24;self.flashAt=self.last;self.heal=false
+elseif old and goal>old then self.trail=self.v;self.hold=0;self.flashAt=self.last;self.heal=true end;self.goal=goal;self.id=id
+local title=name(n);if self.lastTitle~=title then self.lastTitle=title;self.title:SetString(title) end
+local caption=hpnum(cur)..' / '..hpnum(mx)..' • '..math.floor(self.goal*100+.5)..'%';if self.lastCaption~=caption then self.lastCaption=caption;self.hp:SetString(caption) end
+self:paint()
+self:Show()
+end
+function w:paint()
+ local l,t=500*self.v,500*(self.trail or self.v)
+ if not self.drawnV or math.abs(self.drawnV-l)>=.12 or (self.v==self.goal and l~=self.drawnV) then
+  self.drawnV=l;self.fill:SetSize(math.max(.1,l),20);self.fill:SetPosition((l-500)/2,-12,0)
+  self.shine:SetSize(math.max(.1,l),2);self.shine:SetPosition((l-500)/2,-4,0)
+ end
+ if not self.drawnTrail or math.abs(self.drawnTrail-t)>=.12 or (self.trail==self.goal and t~=self.drawnTrail) then self.drawnTrail=t;self.tail:SetSize(math.max(.1,t),20);self.tail:SetPosition((t-500)/2,-12,0) end
+ if self.goal<=.25 then vitalLight(self,GetTime(),.97,.28,.20) else vitalLight(self,GetTime(),.82,.31,.18) end
+end
+local function bossFrame(dt)
+ dt=math.min(.1,math.max(0,tonumber(dt) or .016))
+ if w.id and GetTime()-(w.last or 0)>7 then w.id=nil;w:Hide() end
+ if w.id then
+  w.v=w.v+(w.goal-w.v)*(1-math.exp(-dt*(w.heal and 12 or 16)))
+  if w.heal then w.trail=w.v elseif GetTime()>=(w.hold or 0) then w.trail=(w.trail or w.v)+(w.goal-(w.trail or w.v))*(1-math.exp(-dt*5.2)) end
+  if math.abs(w.goal-w.v)<.0003 then w.v=w.goal end
+  w.trail=math.max(w.v,w.trail or w.v);if math.abs(w.goal-w.trail)<.0003 then w.trail=w.goal end
+  w:paint()
+ end
+end
+if type(w.StartUpdating)=='function' then
+ w.OnUpdate=function(self,dt) if Q.boss~=self or ThePlayer~=p then self:StopUpdating();return end;bossFrame(dt) end
+ w:StartUpdating();tick('anim',.5,function() if not w.inst:IsValid() then cancel(Q,'anim') end end)
+else tick('anim',1/60,function() bossFrame(1/60) end) end
+
+local function scanLocalBoss()
+ if not TheWorld.ismastersim and w.source=='remote' and w.got and GetTime()-(w.last or 0)<3 then return end
+ local v=localBoss()
+ if v then
+  local e=v.e;w.localAt=GetTime()
+  w:recv(string.format('%s|%.3f|%.3f|%d',e.prefab or 'boss',v.a,v.b,e.GUID or 1),'local')
+ elseif TheWorld.ismastersim then
+  w:recv('none','local');w.localAt=nil
+ elseif w.localAt then
+  w.localAt=nil
+  if w.source=='local' then w.got=false;w.id=nil;w:Hide() end
+ end
+end
+if TheWorld.ismastersim then
+ cancel(p,'_bossTask')
+ scanLocalBoss()
+ p._bossTask=p:DoPeriodicTask(.3,function() if ThePlayer~=p or Q.boss~=w then cancel(p,'_bossTask');return end;local ok,e=pcall(scanLocalBoss);if not ok then cancel(p,'_bossTask');local r=rawget(_G,'TK_REPORT');if r then r('boss',e) end end end,0)
+else
+ scanLocalBoss()
+ tick('bossLocalTask',.8,scanLocalBoss)
+ if admin()==true and not p._tkPopup27 and not sharedBoss then
+  local ok,err=pcall(server,'_bossTask',.4,'M4B:',[=[local x,y,z=p.Transform:GetWorldPosition();local b,k;local mini={warg=true,spat=true,leif=true,leif_sparse=true,spiderqueen=true,lordfruitfly=true,deerclops=true,dragonfly=true,moose=true,bearger=true,klaus=true,beequeen=true,toadstool=true,toadstool_dark=true,antlion=true,crabking=true,malbatross=true,daywalker=true,daywalker2=true,eyeofterror=true,twinofterror1=true,twinofterror2=true,stalker_atrium=true,alterguardian_phase1=true,alterguardian_phase2=true,alterguardian_phase3=true};for _,e in ipairs(TheSim:FindEntities(x,y,z,30,nil,{'INLIMBO','FX','player','isdead','playerghost'})) do local h=e.components and e.components.health;if e:IsValid() and h and not h:IsDead() and (e:HasTag('epic') or e:HasTag('boss') or mini[e.prefab] or e:HasTag('deerclops') or e:HasTag('bearger') or e:HasTag('minotaur') or e:HasTag('spiderqueen')) then local q=p:GetDistanceSqToInst(e);if (p.components.combat and p.components.combat.target==e) or (e.components.combat and e.components.combat.target==p) then q=q-1000 end;if not k or q<k then b,k=e,q end end end;if not b then return 'none' end;local h=b.components.health;return string.format('%s|%.3f|%.3f|%d',b.prefab,h.currenthealth,h.maxhealth,b.GUID)]=])
+  if not ok then w.transportError=tostring(err) end
+ end
+ local req=rawget(_G,'TK_REQUEST_HP');if req and (not p._tkPopup27 or admin()~=true) then req() end
+end
+shareFlag('boss',true)
+elseif k=='beef' then
+cancel(Q,'beefvis')
+if Q.beef then kill(Q.beef);Q.beef=nil end
+kill(Q.beefroot);Q.beefroot=nil;p._mq4beef=nil;p._mq4beef2=nil
+if p._mwbh then kill(p._mwbh);p._mwbh=nil end
+if p._bt then cancel(p,'_bt');if p._bw then kill(p._bw);p._bw=nil end end
+if not on then server('_bs',3,'M4F:');note('Beefalo HUD off');return end
+hook();local w=movablePanel('beef','BeefaloHUD',-125);Q.beef=w
+local style=rawget(_G,'MQ4_THEME_CARD');if style then pcall(style,w,0,0,456,190) end
+local vals={};local names={'Приручение','Послушание','Сытость'};local icons={'beef_bell','saddle_basic','cutgrass'}
+for i=1,3 do
+local x=(i-2)*142
+icon(w,icons[i],x,0,88,true)
+local caption=text(w,24,names[i]);caption:SetPosition(x,69,0);caption:SetColour(.94,.78,.46,1)
+vals[i]=text(w,32,'--');vals[i]:SetPosition(x,-72,0)
+end
+w.hasdata=false
+function w:recv(m)
+self.got=true;self.last=GetTime()
+local a,b,c=m:match('^Tame ([%d%.]+)%% | Obey ([%d%.]+)%%\nFood ([%d%.]+)%%$')
+self.hasdata=a~=nil
+local v={tonumber(a),tonumber(b),tonumber(c)}
+for i=1,3 do
+local n=v[i];vals[i]:SetString(n and string.format(i==1 and '%.2f%%' or '%.0f%%',n) or '--')
+if n and ((i==2 and n<50) or (i==3 and n<25)) then vals[i]:SetColour(1,.36,.25,1)
+else vals[i]:SetColour(.96,.92,.79,1) end
+end
+if m:sub(1,6)=='error:' then self.got=false;local r=rawget(_G,'TK_REPORT');if r then r('beef',m:sub(7)) else note(m) end elseif p._tkErrors then p._tkErrors.beef=nil end
+visible(self,self.hasdata)
+end
+register(w,'_mq4beef2');visible(w,false)
+tick('beefvis',.5,function() if w.hasdata and GetTime()-(w.last or 0)>12 then w.hasdata=false end;visible(w,w.hasdata) end)
+server('_bs',3,'M4F:',[=[local x,y,z=p.Transform:GetWorldPosition();local b,k;for _,e in ipairs(TheSim:FindEntities(x,y,z,30,{'beefalo'},{'INLIMBO'})) do local c=e.components;if e.prefab=='beefalo' and c.domesticatable and c.hunger and (not c.health or not c.health:IsDead()) then local q=p:GetDistanceSqToInst(e);if e.GetBeefBellOwner and e:GetBeefBellOwner()==p then q=q-1000 end;if p.components.rider and p.components.rider:GetMount()==e then q=q-2000 end;if not k or q<k then b,k=e,q end end end;if not b then return 'none' end;local d=b.components.domesticatable;return string.format('Tame %.2f%% | Obey %.0f%%\nFood %.0f%%',d:GetDomestication()*100,d:GetObedience()*100,b.components.hunger:GetPercent()*100)]=]);watchdog(w)
+elseif k=='cook' then
+cancel(Q,'cooktask');kill(Q.cook);Q.cook=nil;kill(Q.cookroot);Q.cookroot=nil;p._mq4cook=nil;p._mq4cook2=nil
+if not on then note('Craft Pot off');return end
+local cooking=require('cooking');local w=movablePanel('cook','CraftPot',-305);Q.cook=w
+local style=rawget(_G,'MQ4_THEME_CARD');if style then pcall(style,w,5,0,468,144) end
+local dish=icon(w,'cookpot',-165,0,116,true)
+local label=text(w,32,'Казан');label:SetPosition(68,18,0);label:SetColour(.94,.78,.46,1)
+local sub=text(w,25,'0 / 4');sub:SetPosition(68,-20,0);sub:SetColour(.96,.92,.79,1)
+register(w,'_mq4cook2')
+local alias={cookedsmallmeat='smallmeat_cooked',cookedmonstermeat='monstermeat_cooked',cookedmeat='meat_cooked'}
+local last
+tick('cooktask',.35,function()
+local inv=p.replica and p.replica.inventory;local pot
+if not inv then visible(w,false);return end
+local nearest
+for e in pairs(inv:GetOpenContainers() or {}) do
+ if e and e:IsValid() and (e.prefab=='cookpot' or e.prefab=='portablecookpot' or e.prefab=='archive_cookpot') then
+  local c=e.replica and e.replica.container
+  if c and (not c.IsOpenedBy or c:IsOpenedBy(p)) then local d=p:GetDistanceSqToInst(e);if not nearest or d<nearest then pot,nearest=e,d end end
+ end
+end
+if not pot or not pot.replica.container then
+if last then dish('cookpot');label:SetString('Казан');sub:SetString('0 / 4') end
+last=nil;visible(w,false);return
+end
+visible(w,true)
+local names,tags,items={},{},{};local c=pot.replica.container
+if c.IsBusy and c:IsBusy() then return end
+for i=1,4 do local b=c:GetItemInSlot(i);if b then local n=alias[b.prefab] or b.prefab;items[#items+1]=n;names[n]=(names[n] or 0)+1;local d=cooking.ingredients[n];if d then for key,v in pairs(d.tags or {}) do tags[key]=(tags[key] or 0)+v end end end end
+local sig=tostring(pot.GUID)..':'..pot.prefab..':'..table.concat(items,',');if last==sig then return end;last=sig
+local out={};if #items==4 then
+local best=-math.huge
+for n,r in pairs(cooking.recipes[pot.prefab] or {}) do local priority=r.priority or 0;local ok,match=pcall(r.test,pot.prefab,names,tags);if priority>=best and ok and match then if priority>best then out={};best=priority end;if (r.weight or 1)>0 then out[#out+1]={n=r.name or n,r=r} end end end
+table.sort(out,function(a,b) return a.n<b.n end)
+end
+if #items<4 then
+dish('cookpot');label:SetString('Казан');sub:SetString(#items..' / 4')
+elseif #out==0 then dish('cookpot');label:SetString('Неизвестный рецепт');sub:SetString('4 / 4')
+elseif #out==1 then
+local r=out[1].r;dish(out[1].n);label:SetString(name(out[1].n))
+if type(r.health)=='number' and type(r.hunger)=='number' and type(r.sanity)=='number' then sub:SetString(string.format('Зд %+.0f  Еда %+.1f  Расс %+.0f',r.health,r.hunger,r.sanity)) else sub:SetString('4 / 4') end
+else
+dish(out[1].n);label:SetString(name(out[1].n));sub:SetString('Вариант (+'..(#out-1)..')')
+end
+visible(w,true)
+end)
+elseif k=='light' then
+cancel(Q,'lighttask');if not on then note('Auto Light off');return end
+local rank={lantern=1,torch=2,lighter=3}
+local nexttry=0
+tick('lighttask',.75,function()
+if GetTime()<nexttry then return end
+local dark=TheWorld.state.isnight or (TheWorld.HasTag and TheWorld:HasTag('cave'))
+if type(p.IsInLight)=='function' then local ok,v=pcall(p.IsInLight,p);if ok and type(v)=='boolean' then dark=not v end end
+if not dark then return end
+local pc,inv=actionready();if not pc or inv:GetEquippedItem(EQUIPSLOTS.HANDS) then return end
+local best,score
+local function scan(items)
+ for _,i in pairs(items or {}) do
+  if i and i:IsValid() then
+   local r=rank[i.prefab];local rep=i.replica;local eq=rep and rep.equippable;local it=rep and rep.inventoryitem
+   local cls=it and it.classified;local pct=cls and cls.percentused and cls.percentused:value()
+   if r and eq and eq:EquipSlot()==EQUIPSLOTS.HANDS and (not eq.IsRestricted or not eq:IsRestricted(p)) and it and it:IsGrandOwner(p) and not i:HasTag('fueldepleted') and pct~=0 and (not score or r<score) then best,score=i,r end
+  end
+ end
+end
+scan(inv:GetItems());local bag=inv:GetOverflowContainer();if bag then scan(bag:GetItems()) end
+if best then
+ nexttry=GetTime()+2
+ if pc.ismastersim then p.components.inventory:EquipActionItem(best)
+ elseif RPC.EquipActionItem then SendRPCToServer(RPC.EquipActionItem,best) end
+end
+end)
+
+elseif k=='food' then
+Q.handlers=Q.handlers or {};Q.handlers.food=nil;Q.foodvalues=nil;Q.foodtime=nil
+local it=require('widgets/itemtile');local ib=require('widgets/inventorybar')
+-- Keep original hooks reversible; the existing item description remains intact.
+if not it._mq5desc then it._mq5desc=it.GetDescriptionString end
+if not ib._mq5desc then ib._mq5desc=ib.GetDescriptionString end
+if not on then
+it.GetDescriptionString=it._mq5desc;ib.GetDescriptionString=ib._mq5desc
+if admin()==true then pcall(server,'_mq5food',3,'M5X:food:') end;note('Food Values off');return
+end
+local requestServer=admin()==true;if requestServer then local ok=pcall(hook);requestServer=ok end;Q.foodvalues={}
+local recipe={};local co=require('cooking')
+for _,set in pairs(co.recipes or {}) do for n,r in pairs(set) do if type(r)=='table' and type(r.health)=='number' and type(r.hunger)=='number' and type(r.sanity)=='number' then recipe[n]={r.health,r.hunger,r.sanity} end end end
+local function suffix(item)
+if not item or not item:IsValid() then return '' end
+local q=ThePlayer and ThePlayer._mq4;if not q or not q.foodvalues then return '' end
+local c=item.components and item.components.edible
+local direct;if c then local ok,a,b,d=pcall(function()return c:GetHealth(p),c:GetHunger(p),c:GetSanity(p)end);if ok and finite(a) and finite(b) and finite(d) then direct={a,b,d} end end
+local id=netid(item);local v=direct or (id and q.foodtime and GetTime()-q.foodtime<12 and q.foodvalues[id]);local est=false
+if not v then v=recipe[item.prefab];est=true end
+if not v then return '' end
+return string.format('\n%sЗд %+.1f  Еда %+.1f  Расс %+.1f',est and '~ ' or '',v[1],v[2],v[3])
+end
+it.GetDescriptionString=function(self,...) return (it._mq5desc(self,...) or '')..suffix(self.item) end
+ib.GetDescriptionString=function(self,item,...) return (ib._mq5desc(self,item,...) or '')..suffix(item) end
+Q.handlers.food=function(m)
+if m:sub(1,6)=='error:' then Q.foodvalues={};Q.foodtime=nil;note(m);return end
+local t={}
+for id,a,b,c in m:gmatch('(%d+),([%-%d%.]+),([%-%d%.]+),([%-%d%.]+);') do t[tonumber(id)]={tonumber(a),tonumber(b),tonumber(c)} end
+Q.foodvalues=t;Q.foodtime=GetTime()
+end
+if requestServer then server('_mq5food',3,'M5X:food:',[=[
+local inv=p.components.inventory;if not inv then return '' end
+local out,seen={},{}
+local function add(i)
+if not i or seen[i] then return end;seen[i]=true
+local e=i.components.edible
+if e and #out<100 then
+local ok,a,b,c=pcall(function() return e:GetHealth(p),e:GetHunger(p),e:GetSanity(p) end)
+local nid;if _mq_local then nid=i.GUID elseif i.Network and type(i.Network.GetNetworkID)=='function' then local yes,id=pcall(i.Network.GetNetworkID,i.Network);if yes then nid=tonumber(id) end end
+if ok and type(nid)=='number' and nid>0 and type(a)=='number' and type(b)=='number' and type(c)=='number' then out[#out+1]=string.format('%d,%.1f,%.1f,%.1f;',nid,a,b,c) end
+end
+end
+for _,i in pairs(inv.itemslots or {}) do add(i) end;add(inv:GetActiveItem())
+local bag=inv:GetOverflowContainer();if bag then for _,i in pairs(bag.slots or {}) do add(i) end end
+for e in pairs(inv.opencontainers or {}) do local c=e.components and e.components.container;if c then for _,i in pairs(c.slots or {}) do add(i) end end end
+table.sort(out);return table.concat(out)
+]=]) end
+elseif k=='mobhp' then
+ Q.handlers=Q.handlers or {};Q.handlers.mobhp=nil;Q.handlers.hp26=nil;Q.handlers.hp26Clear=nil;Q.mobhpDataAt=nil;Q.mobhpLocalAt=nil
+ cancel(Q,'mobhpTask');if Q.mobhpRoot and Q.mobhpRoot.StopUpdating then Q.mobhpRoot:StopUpdating() end;kill(Q.mobhpRoot);Q.mobhpRoot=nil;Q.mobhpBars=nil
+ if Q.mobhpRemote then pcall(server,'_tkMobHP',.4,'M5X:mobhp:');Q.mobhpRemote=false end
+ if not on then shareFlag('mobhp',false);return end
+ local W=require('widgets/widget');local Img=require('widgets/image')
+ local root=p.HUD:AddChild(W('ToolkitMobHealth'));root:SetHAnchor(ANCHOR_MIDDLE);root:SetVAnchor(ANCHOR_MIDDLE);root:SetScaleMode(SCALEMODE_PROPORTIONAL);root:SetPosition(0,0,0);root:SetClickable(false);Q.mobhpRoot=root;Q.mobhpBars={}
+ local function image(parent,r,g,b,a)
+  local im=parent:AddChild(Img('images/global.xml','square.tex'));im:SetClickable(false);im:SetTint(r,g,b,a);return im
+ end
+ local function rect(im,w,h,x,y) im:SetSize(math.max(.1,w),h);im:SetPosition(x or 0,y or 0,0) end
+ local function newbar()
+  local w=root:AddChild(W('Vital'));w:SetClickable(false)
+  local a={w=w,bg=image(w,.045,.055,.065,.82),trailImage=image(w,.95,.72,.36,.95),fill=image(w,.32,.78,.70,1),shine=image(w,1,.92,.72,.13),edge=image(w,.9,.77,.48,.9),label=text(w,18,'',NUMBERFONT)}
+  a.label:SetColour(.98,.95,.9,1);a.label:SetPosition(0,18,0);a.label:SetClickable(false)
+  return a
+ end
+ local remotely,refdata={},{};local received,refat,refpending,lastref=nil,nil,nil,nil;Q.mobhpDataAt=nil;Q.mobhpLocalAt=nil
+ local admin=false
+ if not TheWorld.ismastersim and TheNet and type(TheNet.GetIsServerAdmin)=='function' then local ok,v=pcall(TheNet.GetIsServerAdmin,TheNet);admin=ok and v end
+ local function acceptHP()
+  return TheWorld.ismastersim or admin or (p._tkShared and p._tkShared.mobhp)
+ end
+ Q.handlers.hp26Clear=function() refdata={};refpending=nil;refat=nil;lastref=nil;Q.mobhpRefCount=nil end
+ Q.handlers.hp26=function(seq,part,parts,...)
+  if not acceptHP() then return end
+  if not finite(seq) or not finite(part) or not finite(parts) or part%1~=0 or parts%1~=0 or part<1 or parts<1 or part>parts or parts>4 then return end
+  local now=GetTime()
+  if lastref and seq<=lastref and refat and now-refat<=3.5 then return end
+  if not refpending or refpending.seq~=seq then
+   if refpending and seq<refpending.seq and now-refpending.at<=3.5 then return end
+   refpending={seq=seq,parts=parts,seen={},data={},n=0,at=now}
+  end
+  local q=refpending;if q.parts~=parts or q.seen[part] then return end
+  q.seen[part]=true;q.n=q.n+1
+  local n=select('#',...);if n>18 or n%3~=0 then refpending=nil;return end
+  for i=1,n,3 do
+   local e,a,b=select(i,...);local x,y=healthpair(a,b)
+   if type(e)=='table' and e.IsValid and x and healthEntity(e) then q.data[e]={x,y} end
+  end
+  if q.n==parts then
+   refdata=q.data;refat=now;lastref=seq;refpending=nil;Q.mobhpDataAt=now;local count=0;for _ in pairs(refdata) do count=count+1 end;Q.mobhpRefCount=count
+   if p._tkErrors then p._tkErrors.mobhp=nil end
+  end
+ end
+ Q.handlers.mobhp=function(m)
+   if type(m)~='string' then return end
+   if m:sub(1,6)=='error:' then remotely={};received=nil;if not refat or GetTime()-refat>3.5 then Q.mobhpDataAt=nil end;return end
+   if m~='none' and not TheWorld.ismastersim and not admin and not (p._tkShared and p._tkShared.mobhp) then return end
+   local data={};local count=0
+   for id,a,b in m:gmatch('(%d+),([%d%.]+),([%d%.]+);') do
+    local x,y=healthpair(tonumber(a),tonumber(b));local key=tonumber(id)
+    if finite(key) and key>0 and x and count<64 then data[key]={x,y};count=count+1 end
+   end
+   if m~='none' and count==0 then return end
+   remotely=data;received=GetTime();Q.mobhpDataAt=received;if p._tkErrors then p._tkErrors.mobhp=nil end
+  end
+ if admin and not p._tkPopup27 and not (p._tkShared and p._tkShared.mobhp and p._tkApplyingShare) then
+  local okHook,hookErr=pcall(hook)
+  local ok,err=false,hookErr
+  if okHook then ok,err=pcall(server,'_tkMobHP',.4,'M5X:mobhp:',[=[local x,y,z=p.Transform:GetWorldPosition();local rows={};for _,e in ipairs(TheSim:FindEntities(x,y,z,25,nil,{'INLIMBO','FX','playerghost','isdead','wall','structure'})) do local h=e.components and e.components.health;if e~=p and e:IsValid() and h and type(h.currenthealth)=='number' and type(h.maxhealth)=='number' and h.currenthealth>0 and h.maxhealth>0 then local id;if _mq_local then id=e.GUID elseif e.Network and type(e.Network.GetNetworkID)=='function' then local ok,v=pcall(e.Network.GetNetworkID,e.Network);if ok then id=tonumber(v) end end;rows[#rows+1]={e=e,a=h.currenthealth,b=h.maxhealth,d=p:GetDistanceSqToInst(e),id=id} end end;table.sort(rows,function(a,b)return a.d==b.d and (a.e.GUID or 0)<(b.e.GUID or 0) or a.d<b.d end);while #rows>18 do table.remove(rows) end;if not _mq_local and TK_SHARE_SERVER and TK_SHARE_SERVER.sendEntities then TK_SHARE_SERVER:sendEntities(p.userid,rows) end;local list={};for _,r in ipairs(rows) do if r.id and r.id>0 then list[#list+1]=string.format('%d,%.3f,%.3f;',r.id,r.a,r.b) end end;return #list>0 and table.concat(list) or (#rows>0 and 'error:network-id' or 'none')]=])
+  end;Q.mobhpRemote=ok;if not ok then note('HP: адресный канал недоступен; только локальные данные') end
+ end
+ local idcache=setmetatable({},{__mode='k'})
+ local function getid(e)
+  local id=idcache[e];if id then return id end
+  id=netid(e);if id then idcache[e]=id end;return id
+ end
+ local function hp(e,checked)
+  if not checked and not healthEntity(e) then return end
+  local a,b=readActualHP(e,true)
+  if a then Q.mobhpLocalAt=GetTime();return a,b end
+  if TheWorld.ismastersim then return end
+  local now=GetTime()
+  local ref=refdata[e];local goodref=ref and refat and now-refat<=3.5
+  if received and now-received<=3.5 and (not goodref or received>=refat) then local id=getid(e);local d=id and remotely[id];if d then return healthpair(d[1],d[2]) end end
+  if goodref then return healthpair(ref[1],ref[2]) end
+ end
+ local bars=Q.mobhpBars;local lastSample=-1;local pool={};Q.mobhpPool=pool
+ local function visibility(o,v)
+  if o.visible~=v then o.visible=v;if v then o.w:Show() else o.w:Hide() end end
+ end
+ local function release(id,o)
+  visibility(o,false);bars[id]=nil;o.e=nil;o.cur=nil;o.max=nil;o.v=nil;o.tail=nil;o.goal=nil;o.last=nil;o.mode=nil;o.color=nil;o.sx=nil;o.sy=nil;o.drawnV=nil;o.drawnTail=nil;o.birth=nil;o.flashAt=nil;o.heal=nil;o.lightR=nil;o.lightG=nil;o.lightB=nil;o.lightA=nil;o.lightF=nil;o.lightHeal=nil
+  if #pool<18 then pool[#pool+1]=o else kill(o.w) end
+ end
+ local function scanTargets()
+  if ThePlayer~=p or Q.mobhpRoot~=root then return end
+  local found={}
+  for _,e in ipairs(entities(25)) do
+   if healthEntity(e) then local a,b=hp(e,true);if a and b and a>0 and b>0 then found[#found+1]={e=e,d=p:GetDistanceSqToInst(e),a=a,b=b} end end
+  end
+  table.sort(found,function(a,b) return a.d==b.d and (a.e.GUID or 0)<(b.e.GUID or 0) or a.d<b.d end);while #found>18 do table.remove(found) end
+  local seen={}
+  for _,v in ipairs(found) do seen[v.e.GUID]=v.e end
+  -- Release absent entities first. Pool stays capped at 18, avoiding widget
+  -- allocation churn when mobs move across the discovery radius or respawn.
+  for id,o in pairs(bars) do if seen[id]~=o.e then release(id,o) end end
+  for _,v in ipairs(found) do
+   local e=v.e;local id=e.GUID;local o=bars[id]
+   if not o then
+    o=table.remove(pool) or newbar();bars[id]=o;o.e=e;o.cur=v.a;o.max=v.b
+    o.boss=healthBoss(e);o.player=e:HasTag('player');o.height=o.boss and 4 or 2.8
+    if o.boss and type(e.GetPhysicsRadius)=='function' then local ok,r=pcall(e.GetPhysicsRadius,e,0);if ok and type(r)=='number' then o.height=math.max(3,math.min(5.5,2.1+r)) end end
+    o.width=o.boss and 126 or 90;o.barheight=o.boss and 9 or 6
+    rect(o.bg,o.width+4,o.barheight+4);rect(o.edge,o.boss and 14 or 8,2,0,o.barheight/2+3)
+    o.w:Hide();o.visible=false;o.birth=GetTime()
+   else o.cur,o.max=v.a,v.b end
+  end
+ end
+ local function updateFrame(dt)
+  if ThePlayer~=p or not p:IsValid() or Q.mobhpRoot~=root then if root.StopUpdating then root:StopUpdating() end;return end
+  local now=GetTime();dt=math.min(.1,math.max(0,tonumber(dt) or .016))
+  local a1=1-math.exp(-dt*17);local healStep=1-math.exp(-dt*13);local a2=1-math.exp(-dt*6)
+  local sw,sh=TheSim:GetScreenSize();local scale=math.min(sw/1280,sh/720)
+  if scale<=0 then return end
+  local sample=now-lastSample>=.05;if sample then lastSample=now end
+  local mode=tonumber(rawget(_G,'MQ18_HP_MODE')) or 1
+  for id,o in pairs(bars) do
+   local e=o.e
+   if not e or not e:IsValid() then release(id,o)
+   else
+    if sample then
+     local cur,max=hp(e)
+     if cur and max and max>0 then o.cur,o.max=cur,max else o.cur=nil end
+    end
+    -- World coordinates and camera projection are sampled every UI frame;
+    -- no interpolation of screen position (avoids lag behind a moving camera).
+    if not o.cur or o.cur<=0 or not o.max or o.max<=0 then visibility(o,false)
+    else
+     local goal=math.max(0,math.min(1,o.cur/o.max))
+     if not o.v then o.v=goal;o.tail=goal;o.goal=goal;o.hold=0 end
+     if goal<o.goal then o.tail=math.max(o.tail,o.v,o.goal);o.hold=now+.21;o.flashAt=now;o.heal=false
+     elseif goal>o.goal then o.tail=o.v;o.hold=now;o.flashAt=now;o.heal=true end
+     o.goal=goal;o.v=o.v+(goal-o.v)*(o.heal and healStep or a1)
+     if o.heal then o.tail=o.v elseif now>=o.hold then o.tail=o.tail+(goal-o.tail)*a2 end
+     if math.abs(o.v-goal)<.0005 then o.v=goal end
+     o.tail=math.max(o.v,o.tail);if math.abs(o.tail-goal)<.0005 then o.tail=goal end
+     local x,y,z=e.Transform:GetWorldPosition();local ok,sx,sy=pcall(TheSim.GetScreenPos,TheSim,x,y+o.height,z)
+     if ok and finite(sx) and finite(sy) and sx>=0 and sx<=sw and sy>=0 and sy<=sh then
+      local px,py=(sx-sw/2)/scale,(sy-sh/2)/scale
+      -- A stationary target needs no redundant widget transform.
+      if o.sx~=px or o.sy~=py then o.sx,o.sy=px,py;o.w:SetPosition(px,py,0) end
+      local width,height=o.width,o.barheight
+      if not o.drawnV or math.abs(o.drawnV-o.v)*width>=.10 or (o.v==goal and o.drawnV~=o.v) then
+       o.drawnV=o.v;rect(o.fill,width*o.v,height,-width/2+width*o.v/2,0)
+       rect(o.shine,width*o.v,math.max(1,height*.20),-width/2+width*o.v/2,height*.30)
+      end
+      if not o.drawnTail or math.abs(o.drawnTail-o.tail)*width>=.10 or (o.tail==goal and o.drawnTail~=o.tail) then o.drawnTail=o.tail;rect(o.trailImage,width*o.tail,height,-width/2+width*o.tail/2,0) end
+      local col=o.player and 1 or goal<=.25 and 2 or o.boss and 3 or 4
+      if o.color~=col then o.color=col
+       if col==2 then o.edge:SetTint(1,.39,.25,.95) else o.edge:SetTint(.9,.77,.48,.9) end
+      end
+      if col==1 then vitalLight(o,now,.39,.71,.98) elseif col==2 then vitalLight(o,now,.98,.32,.23)
+      elseif col==3 then vitalLight(o,now,.80,.26,.16) else vitalLight(o,now,.65,.23,.15) end
+      if o.mode~=mode then o.mode=mode;if mode==3 then o.label:Hide() else o.label:Show() end end
+      if mode~=3 then
+       local str=mode==2 and (math.floor(goal*100+.5)..'%') or (hpnum(o.cur)..'/'..hpnum(o.max))
+       if o.last~=str then o.last=str;o.label:SetString(str) end
+      end
+      visibility(o,true)
+     else visibility(o,false) end
+    end
+   end
+  end
+ end
+ -- Separate slow discovery from frame-synchronous rendering.
+ function root:OnUpdate(dt)
+  local ok,err=pcall(updateFrame,dt)
+  if not ok then
+   if self.StopUpdating then self:StopUpdating() end;cancel(Q,'mobhpTask');kill(Q.mobhpRoot);Q.mobhpRoot=nil;Q.mobhpBars=nil
+   local report=rawget(_G,'TK_REPORT');if report then report('mobhp',err) else note(tostring(err)) end
+  end
+ end
+ scanTargets()
+ if type(root.StartUpdating)=='function' then
+  root:StartUpdating();tick('mobhpTask',.32,scanTargets)
+ else
+  -- Conservative fallback for stripped-down clients; one bounded task,
+  -- still substantially faster than the old 20 Hz coordinate update.
+  local nextscan=0
+  tick('mobhpTask',1/60,function() local now=GetTime();if now>=nextscan then nextscan=now+.32;scanTargets() end;root:OnUpdate(1/60) end)
+ end
+ shareFlag('mobhp',true)
+ if not TheWorld.ismastersim and not p._tkApplyingShare and (not p._tkPopup27 or not admin) then local f=rawget(_G,'TK_REQUEST_HP');if f then f() end end
+ note('Mob health enabled')
+elseif k=='damage' then
+Q.handlers=Q.handlers or {};Q.handlers.damage=nil
+cancel(Q,'damageanim');if Q.damageroot and Q.damageroot.StopUpdating then Q.damageroot:StopUpdating() end;kill(Q.damageroot);Q.damageroot=nil;Q.damagepop=nil
+remote([=[if p._mq5damage then p:RemoveEventCallback('onhitother',p._mq5damage);p._mq5damage=nil end]=])
+if not on then note('Damage Numbers off');return end
+hook()
+local root=p.HUD:AddChild(require('widgets/widget')('DamageNumbers'));root:SetHAnchor(ANCHOR_MIDDLE);root:SetVAnchor(ANCHOR_MIDDLE);root:SetScaleMode(SCALEMODE_PROPORTIONAL);root:SetPosition(0,0,0);root:SetClickable(false);Q.damageroot=root;Q.damagepop={}
+Q.handlers.damage=function(m)
+local id,amount=m:match('^(%d+),([%d%.]+)$');if not amount then return end
+local n=tonumber(amount);if not finite(n) or n<=0 then return end
+local idnum=tonumber(id);local now=GetTime()
+for _,pop in ipairs(Q.damagepop) do
+ if pop.id==idnum and now-pop.start<.13 then pop.amount=pop.amount+n;pop.w:SetString(string.format('-%.0f',pop.amount));return end
+end
+if #Q.damagepop>=8 then kill(table.remove(Q.damagepop,1).w) end
+local w=text(root,n>=100 and 42 or 34,string.format('-%.0f',n));w:SetColour(1,.73,.32,1);w:Hide()
+Q.damagepop[#Q.damagepop+1]={w=w,id=idnum,amount=n,start=now,x=0,y=45,dx=(#Q.damagepop%3-1)*18}
+if root.StartUpdating and not root._tkAnimating then root._tkAnimating=true;root:StartUpdating() end
+end
+local function renderDamage()
+if Q.damageroot~=root or ThePlayer~=p then return end
+if #Q.damagepop==0 then if root._tkAnimating and root.StopUpdating then root._tkAnimating=false;root:StopUpdating() end;return end
+local W,H=TheSim:GetScreenSize();local scale=math.min(W/1280,H/720);if scale<=0 then return end
+for i=#Q.damagepop,1,-1 do
+local v=Q.damagepop[i];local t=GetTime()-v.start
+if t>=.85 then kill(v.w);table.remove(Q.damagepop,i)
+else
+local target=v.target
+if (not target or not target:IsValid()) and GetTime()>=(v.nextscan or 0) then
+ v.nextscan=GetTime()+.25
+ local x,y,z=p.Transform:GetWorldPosition()
+ for _,e in ipairs(TheSim:FindEntities(x,y,z,30,nil,{'INLIMBO','FX'})) do if netid(e)==v.id then target=e;v.target=e;break end end
+end
+if target and target:IsValid() then
+v.projected=false;local x,y,z=target.Transform:GetWorldPosition()
+local ok,sx,sy=pcall(function() return TheSim:GetScreenPos(x,y+1.5,z) end)
+if ok and finite(sx) and finite(sy) and sx>=0 and sx<=W and sy>=0 and sy<=H then
+v.projected=true;v.x=math.max(-W/(2*scale)+55,math.min(W/(2*scale)-55,(sx-W/2)/scale))
+v.y=math.max(-H/(2*scale)+70,math.min(H/(2*scale)-110,(sy-H/2)/scale))
+end
+end
+if v.projected then
+ local u=math.max(0,math.min(1,t/.85));local rise=54*(1-(1-u)^2)
+ local fade=math.max(0,math.min(1,(.85-t)/.25));fade=fade*fade*(3-2*fade)
+ local pop=1+.17*math.sin(math.pi*math.min(1,t/.20))
+ v.w:Show();v.w:SetPosition(v.x+v.dx,v.y+rise,0);v.w:SetColour(1,.75,.30,fade)
+ if v.w.SetScale and (not v.drawScale or math.abs(v.drawScale-pop)>=.01 or pop==1 and v.drawScale~=1) then v.drawScale=pop;v.w:SetScale(pop) end
+else v.w:Hide() end
+end
+end
+end
+-- Frame-driven damage floats; fallback remains for stripped mobile widgets.
+if type(root.StartUpdating)=='function' then
+ root.OnUpdate=function() local ok,e=pcall(renderDamage);if not ok then if root.StopUpdating then root:StopUpdating() end;cancel(Q,'damageanim');local r=rawget(_G,'TK_REPORT');if r then r('damage',e) end end end
+ tick('damageanim',.5,function() if not root.inst:IsValid() then cancel(Q,'damageanim') end end)
+else tick('damageanim',1/60,renderDamage) end
+remote([=[p._mq5damage=function(_,d) local n=d and d.damageresolved;local t=d and (d.redirected or d.target);if t and type(n)=='number' and n>0 then local id;if _mq_local then id=t.GUID elseif t.Network and type(t.Network.GetNetworkID)=='function' then local ok,v=pcall(t.Network.GetNetworkID,t.Network);if ok then id=tonumber(v) end end;if id and id>0 then TK_SERVER_DATA('M5X:damage:'..id..','..string.format('%.1f',n)) end end end;p:ListenForEvent('onhitother',p._mq5damage)]=])
+elseif k=='fuel' then
+cancel(Q,'fueltask')
+if not on then note('Auto Fuel off');return end
+-- Use the ordinary inventory action, never create fuel or modify percentages.
+local lamps={lantern=true};local fuels={lightbulb=1,fireflies=2}
+local last=0
+tick('fueltask',1,function()
+local pc,inv=actionready();if not pc then return end
+local lamp=inv:GetEquippedItem(EQUIPSLOTS.HANDS);if not lamp or not lamps[lamp.prefab] then return end
+local n
+local f=lamp.components and lamp.components.fueled
+if f then n=f:GetPercent()*100 else
+local ii=lamp.replica.inventoryitem;local c=ii and ii.classified
+if c and c.percentused then n=c.percentused:value() end
+end
+if not n or n>20 or n<0 or GetTime()-last<4 then return end
+local best,rank
+local function scan(items) for _,i in pairs(items or {}) do local r=fuels[i.prefab];if r and i:IsValid() and (not rank or r<rank) then best,rank=i,r end end end
+scan(inv:GetItems());local bag=inv:GetOverflowContainer();if bag then scan(bag:GetItems()) end
+if best then
+local a=pc:GetItemUseAction(best,lamp)
+if a and a.target==lamp and (a.action==ACTIONS.ADDFUEL or a.action==ACTIONS.ADDWETFUEL) then
+ last=GetTime()
+ if pc.ismastersim then p.components.inventory:ControllerUseItemOnItemFromInvTile(lamp,best,a.action.code,a.action.mod_name)
+ elseif RPC.ControllerUseItemOnItemFromInvTile then SendRPCToServer(RPC.ControllerUseItemOnItemFromInvTile,a.action.code,lamp,best,a.action.mod_name) end
+end
+end
+end)
+elseif k=='buff' or k=='fire' or k=='ride' then
+local key='_mq4'..k;local task='_mq5'..k
+Q.handlers=Q.handlers or {};Q.handlers[k]=nil
+cancel(Q,k..'vis');kill(Q[k]);Q[k]=nil;kill(Q[k..'root']);Q[k..'root']=nil;p[key]=nil
+if not on then server(task,1,'M5X:'..k..':');note(k..' off');return end
+hook()
+local root=p.HUD:AddChild(require('widgets/widget')('Toolkit'..k..'Anchor'));root:SetHAnchor(ANCHOR_LEFT);root:SetVAnchor(ANCHOR_TOP);root:SetPosition(0,0,0);root:SetClickable(false);Q[k..'root']=root
+local w=root:AddChild(require('widgets/widget')('Toolkit'..k));Q[k]=w
+local ys={fire=-180,ride=-300,buff=-420};w:SetPosition(145,ys[k],0);w:SetClickable(false);local mark=rawget(_G,'TK_HUD_MARK');if mark then mark(w) end;local anchorfn=rawget(_G,'TK_HUD_ANCHOR');if anchorfn then anchorfn(root) end
+local style=rawget(_G,'MQ4_THEME_CARD');if style then pcall(style,w,0,0,280,k=='buff' and 126 or 94) end
+local icons={fire='torch',ride='saddle_basic',buff='jellybeans'}
+local title={fire='Горение',ride='Езда верхом',buff='Эффекты'}
+local seticon=icon(w,icons[k],-112,0,45,true)
+local heading=text(w,26,title[k]);heading:SetPosition(20,36,0);heading:SetColour(.94,.78,.46,1)
+local label=text(w,23,'--');label:SetPosition(20,-11,0);label:SetColour(.96,.92,.79,1)
+local function timefmt(n)
+if not n or n<0 then return '--:--' end
+n=math.ceil(n);return string.format('%d:%02d',math.floor(n/60),n%60)
+end
+local present=false;local last=GetTime();local received=false;local entries={};local count=0;local lastText,lastIcon=nil,nil
+local function pretty(n)
+local names=STRINGS.NAMES;local v=names[n:upper()] or n:gsub('^buff_',''):gsub('_',' ')
+local cut=0;local chars=0
+for i in v:gmatch('()[%z\1-\127\194-\244]') do chars=chars+1;if chars==15 then cut=i-1;break end end
+return cut>0 and (v:sub(1,cut)..'…') or v
+end
+local function redraw()
+ if present and GetTime()-last>8 then present=false end
+ local lines={};local dt=GetTime()-last
+ if present then for _,v in ipairs(entries) do
+  local t=v.state=='paused' and v.seconds or math.max(0,v.seconds-dt)
+  lines[#lines+1]=v.name..(v.state=='paused' and '~' or '')..timefmt(t)
+ end end
+ if present and count>3 and lines[3] then lines[3]=lines[3]..' +'..(count-3) end
+ local msg=present and table.concat(lines,'\n') or '--'
+ if msg~=lastText then label:SetString(msg);lastText=msg end
+ local ico=present and k=='fire' and entries[1] and entries[1].prefab or icons[k]
+ if ico~=lastIcon then seticon(ico);lastIcon=ico end
+ visible(w,present)
+end
+Q.handlers[k]=function(m)
+received=true;last=GetTime();entries={};count=0
+if m:sub(1,6)=='error:' then local r=rawget(_G,'TK_REPORT');if r then r(k,m:sub(7)) else note(m) end;present=false
+elseif m=='none' or m=='' then present=false
+else
+ for n,sec,state in m:gmatch('([^|;]+)|([%-%d%.]+)|([^;]+);') do
+  local seconds=tonumber(sec);if finite(seconds) and seconds>=0 then count=count+1;if #entries<3 then entries[#entries+1]={prefab=n,name=k=='ride' and '' or pretty(n)..' ',seconds=seconds,state=state} end end
+ end
+ present=#entries>0
+end
+redraw()
+end
+register(w,key);visible(w,false)
+tick(k..'vis',.25,redraw)
+local scan
+if k=='ride' then scan=[=[
+local r=p.components.rider;local m=r and r:GetMount()
+if not m or m.prefab~='beefalo' then return 'none' end
+if not m._bucktask then return 'none' end;local n=GetTaskRemaining(m._bucktask);if type(n)~='number' or n<0 then return 'none' end
+return string.format('beefalo|%.0f|live;',n)
+]=]
+elseif k=='fire' then scan=[=[
+local inv=p.components.inventory;local out={}
+local function add(e)
+local f=e and e.components and e.components.fueled
+if not f or type(f.currentfuel)~='number' or f.currentfuel<=0 then return end
+local rate=f.rate or 1;if f.rate_modifiers and f.rate_modifiers.Get then local v=f.rate_modifiers:Get();if type(v)=='number' then rate=rate*v end end
+if rate<=0 then return end
+out[#out+1]=string.format('%s|%.0f|%s;',e.prefab,f.currentfuel/rate,f.consuming and 'live' or 'paused')
+end
+local allowed={lantern=true,torch=true,minerhat=true,pumpkin_lantern=true, lighter=true,nightstick=true}
+local seen={}
+if inv then for _,slot in ipairs({EQUIPSLOTS.HANDS,EQUIPSLOTS.HEAD}) do local e=inv:GetEquippedItem(slot);if e and allowed[e.prefab] and not seen[e] then seen[e]=true;add(e) end end end
+local x,y,z=p.Transform:GetWorldPosition();local best,dist
+local fires={campfire=true,firepit=true,coldfire=true,coldfirepit=true,lantern=true,pumpkin_lantern=true}
+for _,e in ipairs(TheSim:FindEntities(x,y,z,8,nil,{'INLIMBO'})) do local f=e.components and e.components.fueled;if fires[e.prefab] and f and f.consuming and not seen[e] then local d=p:GetDistanceSqToInst(e);if not dist or d<dist then best,dist=e,d end end end
+if best then add(best) end
+return #out>0 and table.concat(out) or 'none'
+]=]
+else scan=[=[
+local d=p.components.debuffable;if not d then return 'none' end
+local out={}
+for name,v in pairs(d.debuffs or {}) do
+local e=v.inst;local t=e and e.components.timer
+if t then
+local n
+for key in pairs(t.timers or {}) do local sec=t:GetTimeLeft(key);if sec and sec>=0 and (not n or sec>n) then n=sec end end
+if n then out[#out+1]=string.format('%s|%.0f|live;',e.prefab or name,n) end
+end
+end
+table.sort(out);return #out>0 and table.concat(out) or 'none'
+]=] end
+server(task,1,'M5X:'..k..':',scan)
+p:DoTaskInTime(6,function() if Q[k]==w and not received then local r=rawget(_G,'TK_REPORT');if r then r(k,'Нет ответа сервера') else note(k..': no server data') end end end)
+else error('Unknown feature '..tostring(k)) end
+note(k..' enabled')
+end
+return apply
+]====]
+local f,e=loadstring(s)
+if not f then Networking_SystemMessage(tostring(e));return end
+local function patchMover(body)
+local function swap(a,b)
+local result,n=body:gsub(a,function() return b end,1)
+if n~=1 then return false end
+body=result;return true
+end
+if not swap("local PRETTY = {",'local PRETTY = {\n["_mq4menu"]="Меню Toolkit",["_mq4kitchen"]="Умная кухня",["_mq4warehouse"]="Умный склад",["_mq4beef2"]="Бифало",["_mq4cook2"]="Казан",["_mq4fire"]="Горение",["_mq4buff"]="Эффекты",["_mq4ride"]="Езда верхом",["_mq4locallocalburn"]="Таймер света",["_mq4localday"]="Сутки",["_mq4localgather"]="Автосбор",["_mq4farmtill"]="Вспашка",["_mq4farmfarm"]="Автоогород",["_mq4farmcrop"]="План посадки",["_mq4farmsmartpot"]="Подбор рецептов",["_mq4farmbook"]="Рецепты Варли",["_mq4auto_speed"]="Скорость",["_mq4auto_fishing"]="Рыбалка",["_mq4auto_heal"]="Автолечение",') then return nil end
+if not swap("local ALLOW_PREFIX = {","local ALLOW_PREFIX = {\n_mq4menu=true,_mq4kitchen=true,_mq4warehouse=true,_mq4beef2=true,_mq4cook2=true,_mq4fire=true,_mq4buff=true,_mq4ride=true,_mq4locallocalburn=true,_mq4localday=true,_mq4localgather=true,_mq4farmtill=true,_mq4farmfarm=true,_mq4farmcrop=true,_mq4farmsmartpot=true,_mq4farmbook=true,_mq4auto_speed=true,_mq4auto_fishing=true,_mq4auto_heal=true,") then return nil end
+if not swap("if not P then return out end",[==[
+if not P then return out end
+-- Direct registration, bypass the original button-like filter.
+add("_mq4menu",P._mq4menu,true)
+add("_mq4kitchen",P._mq4kitchen,true)
+add("_mq4warehouse",P._mq4warehouse,true)
+add("_mq4beef2", P._mq4beef2, true)
+add("_mq4cook2", P._mq4cook2, true)
+add("_mq4fire",P._mq4fire,true)
+add("_mq4buff",P._mq4buff,true)
+add("_mq4ride",P._mq4ride,true)
+add("_mq4locallocalburn",P._mq4locallocalburn,true)
+add("_mq4localday",P._mq4localday,true)
+add("_mq4localgather",P._mq4localgather,true)
+add("_mq4farmtill",P._mq4farmtill,true)
+add("_mq4farmfarm",P._mq4farmfarm,true)
+add("_mq4farmcrop",P._mq4farmcrop,true)
+add("_mq4farmsmartpot",P._mq4farmsmartpot,true)
+add("_mq4farmbook",P._mq4farmbook,true)
+add("_mq4auto_speed",P._mq4auto_speed,true)
+add("_mq4auto_fishing",P._mq4auto_fishing,true)
+add("_mq4auto_heal",P._mq4auto_heal,true)
+]==]) then return nil end
+if not swap("self.targets = collect%({ includeChat = false }%)",[==[
+local qp=rawget(_G,"ThePlayer")
+if qp then for _,key in ipairs({"_mq4warehouse","_mq4beef2","_mq4cook2","_mq4fire","_mq4buff","_mq4ride","_mq4locallocalburn","_mq4localday","_mq4localgather","_mq4farmtill","_mq4farmfarm","_mq4farmcrop","_mq4farmsmartpot","_mq4farmbook","_mq4auto_speed","_mq4auto_fishing","_mq4auto_heal"}) do local w=qp[key];if w and w.inst and w.inst:IsValid() then w:Show() end end end
+self.targets = collect({ includeChat = false })
+]==]) then return nil end
+if not swap("local tt = tintTargetOf%(w%)%s+if tt then%s+h%.tintTarget = tt",[==[
+local tt = (not label:match("^_mq4")) and tintTargetOf(w) or nil
+if tt then
+h.tintTarget = tt]==]) then return nil end
+if not swap("if BP%._base%.OnDestroy then BP%._base%.OnDestroy%(self%) end",[==[
+local qp=rawget(_G,"ThePlayer")
+if qp then for _,key in ipairs({"_mq4warehouse","_mq4beef2","_mq4cook2","_mq4fire","_mq4buff","_mq4ride","_mq4locallocalburn","_mq4localday","_mq4localgather","_mq4farmtill","_mq4farmfarm","_mq4farmcrop","_mq4farmsmartpot","_mq4farmbook","_mq4auto_speed","_mq4auto_fishing","_mq4auto_heal"}) do local w=qp[key];if w and w.inst and w.inst:IsValid() and not w._mq4present then w:Hide() end end end
+if BP._base.OnDestroy then BP._base.OnDestroy(self) end]==]) then return nil end
+-- Translate displayed labels only. Never rename internal button keys.
+local labels={
+ ['"BUTTON PLACER  ·  DRAG HERE"']='"НАСТРОЙКА КНОПОК"',
+ ['"Scanning..."']='"Поиск..."',
+ ['"Step: 25 px"']='"Шаг: 25"',
+ ['"Step: "']='"Шаг: "',
+ ['"Reset", function() self:ResetCurrent()']='"Сброс", function() self:ResetCurrent()',
+ ['"Save", function() self:SavePos()']='"Сохранить", function() self:SavePos()',
+ ['"Close", function() self:DismissChat()']='"Закрыть", function() self:DismissChat()',
+ ['"Rescan", function() self:Rescan()']='"Обновить", function() self:Rescan()',
+ ['"Apply all", function()']='"Применить", function()',
+ ['"Chat: off"']='"Чат: выкл"',
+ ['"Chat: ON"']='"Чат: вкл"',
+ ['"Nothing selected."']='"Ничего не выбрано."',
+ ['"Could not reset this widget."']='"Не удалось сбросить."',
+ ['"No HUD buttons found"']='"Нет кнопок HUD"',
+ ['"Run button commands first, then Rescan."']='"Запусти команды, затем обнови."',
+ ['"Could not resize this widget."']='"Не удалось изменить размер."',
+ ['"Could not move this widget."']='"Не удалось переместить."',
+ ['"Widget gone — tap Rescan."']='"Кнопка исчезла. Обнови список."',
+ ['"Widget is no longer available. Tap Rescan."']='"Кнопка недоступна. Обнови список."',
+ ['"Saving positions + apply snippet..."']='"Сохранение..."',
+ ['"Local: %.1f, %.1f%s"']='"Позиция: %.1f, %.1f%s"',
+ ['"  [saved]"']='"  [сохранено]"',
+ ['"Screen ≈ %s , %s"']='"Экран ≈ %s , %s"',
+ ['"Rescan: "']='"Кнопок: "',
+ ['"No saved position for "']='"Нет сохранённой позиции: "',
+ ['" (size reset)."']='" (размер сброшен)."',
+ ['"Positions apply on the next macro run (8.2) or restart."']='"Позиции применятся при запуске макроса."',
+ ['"Tap Save again; check mw_macro write perms."']='"Повтори сохранение."',
+}
+for a,b in pairs(labels) do
+ local pos=1
+ while true do
+  local x,y=body:find(a,pos,true);if not x then break end
+  body=body:sub(1,x-1)..b..body:sub(y+1);pos=x+#b
+ end
+end
+-- Only the placer's own colours; keep drag logic, position keys and controls.
+local paint={
+ {"b:SetTint(.055, .075, .095, alpha or .52)","b:SetTint(.09, .16, .13, alpha or .90)"},
+ {"UICOLOURS.GOLD_SELECTED[1], UICOLOURS.GOLD_SELECTED[2], UICOLOURS.GOLD_SELECTED[3], 1",".96, .91, .78, 1"},
+ {"self.slHandle:SetTint(1, .82, .18, 1)","self.slHandle:SetTint(.85, .72, .43, 1)"},
+}
+for _,pair in ipairs(paint) do
+ local pos=1
+ while true do local x,y=body:find(pair[1],pos,true);if not x then break end;body=body:sub(1,x-1)..pair[2]..body:sub(y+1);pos=x+#pair[2] end
+end
+return body
+end
+rawset(_G,"MQ4_PATCH_MOVER",patchMover)
+local externalBase="https://raw.githubusercontent.com/jarlini69420-bit/Read-only-Public-Clipboard-/main/"
+local function getExternal(filename,cacheKey,cb)
+ local player=ThePlayer;local done=false
+ local function finish(data)
+  if done then return end;done=true
+  if ThePlayer==player then cb(data) end
+ end
+ local function cached(nextfn)
+  TheSim:GetPersistentString("mw_off_"..cacheKey,function(ok,index)
+   local n,len,h=tostring(ok and index or ""):match("^(%d+)|(%d+)|(%x+)")
+   n,len=tonumber(n),tonumber(len)
+   if not n or n<1 or n>20 or not len or len>600000 then nextfn();return end
+   local parts={}
+   local function step(i)
+    if done then return end
+    if i>n then local data=table.concat(parts);local hash=5381;for k=1,#data do hash=(hash*33+data:byte(k))%4294967296 end
+     if #data==len and string.format("%08x",hash)==h then finish(data) else nextfn() end;return end
+    TheSim:GetPersistentString("mw_off_"..cacheKey.."_"..i,function(yes,value) if not yes or not value then nextfn();return end;parts[i]=value;step(i+1) end)
+   end
+   step(1)
+  end)
+ end
+ local function net()
+  if done then return end
+  TheSim:QueryServer(externalBase..filename,function(a,b,code) if done then return end;if b and type(a)=="string" and (not code or code==200) then finish(a) else cached(function() finish(nil) end) end end,"GET")
+ end
+ TheSim:GetPersistentString("mw_off_mode",function(ok,m) if ok and m and m:sub(1,1)=="1" then cached(net) else net() end end)
+ if player then player:DoTaskInTime(12,function() if not done then cached(function() finish(nil) end) end end);player:DoTaskInTime(18,function() if not done then finish(nil) end end) end
+end
+local function installExternal()
+ rawset(_G,"MW_TB",externalBase)
+ rawset(_G,"TK_OPEN_MOVER",function()
+  if rawget(_G,"MW_BP_OPENING") or rawget(_G,"MW_BP_SCREEN") then return end
+  rawset(_G,"MW_BP_OPENING",true);local player=ThePlayer
+  getExternal("btnplacer.lua","bp",function(body)
+   rawset(_G,"MW_BP_OPENING",false)
+   if not body then Networking_SystemMessage("Toolkit: редактор HUD не загрузился");return end
+   if ThePlayer~=player or TheFrontEnd:GetActiveScreen()~=player.HUD then return end
+   local patched=patchMover(body)
+   if not patched then Networking_SystemMessage("Toolkit: внешний редактор изменился");return end
+   local ok,e=pcall(function() assert(loadstring(patched))() end);if not ok then Networking_SystemMessage("Toolkit: "..tostring(e)) end
+  end)
+ end)
+ rawset(_G,"TK_OPEN_ADVANCED",function()
+  getExternal("commandscreen.lua","cs",function(body)
+   if not body then Networking_SystemMessage("Toolkit: внешний каталог не загрузился");return end
+   local ok,e=pcall(function() assert(loadstring(body))() end);if not ok then Networking_SystemMessage("Toolkit: "..tostring(e)) end
+  end)
+ end)
+ -- Existing shortcut macros can still reopen the native menu.
+ rawset(_G,"MW_L",function(u)
+  if not u then local open=rawget(_G,"TK_OPEN_NATIVE");if open then open() end;return end
+  -- Only existing external tool entrypoints, never arbitrary downloads here.
+  if u==externalBase.."btnplacer.lua" then local f=rawget(_G,"TK_OPEN_MOVER");if f then f() end
+  elseif u==externalBase.."commandscreen.lua" then local f=rawget(_G,"TK_OPEN_ADVANCED");if f then f() end end
+ end)
+end
+local function installMenuButton(p)
+ if not p or not p.HUD then return end
+ if p._mq4menuroot and p._mq4menuroot.inst and p._mq4menuroot.inst:IsValid() then p._mq4menuroot:Kill() end
+ local W=require("widgets/widget");local B=require("widgets/imagebutton");local T=require("widgets/text")
+ local root=p.HUD:AddChild(W("ToolkitMenuAnchor"));root:SetHAnchor(ANCHOR_RIGHT);root:SetVAnchor(ANCHOR_TOP);root:SetPosition(0,0,0);p._mq4menuroot=root
+ local w=root:AddChild(W("ToolkitMenuButton"));w:SetPosition(-72,-112,0);w.MW_bs=1;w._tkHud=true;w._mq4present=true;p._mq4menu=w
+ local maker=rawget(_G,"TK_MAKE_BUTTON");local b=maker and maker(w,98,46,"gold") or w:AddChild(B("images/global.xml","square.tex","square.tex","square.tex"));local fixed=rawget(_G,"TK_FIX_BUTTON");if fixed then fixed(b,98,46) end
+ local tint=rawget(_G,"TK_HUD_TINT");if tint then if b._tkNativeTexture then tint(w,b.image,1,1,1,.95,"button") else tint(w,b.image,.78,.62,.37,.98,"button") end end
+ local t=b:AddChild(T(CHATFONT or UIFONT or NUMBERFONT,22,"Toolkit"));t:SetColour(.17,.11,.06,1);t:SetClickable(false)
+ b:SetOnClick(function()
+  if rawget(_G,"MW_BP_SCREEN") or TheFrontEnd:GetActiveScreen()~=p.HUD then return end
+  local open=rawget(_G,"TK_OPEN_NATIVE");if open then open() else Networking_SystemMessage("Toolkit: запусти установку 3.0") end
+ end)
+ TheSim:GetPersistentString("mw_bp_pos",function(ok,data)
+  if not ok or not data or p._mq4menu~=w or not w.inst:IsValid() then return end
+  for l in data:gmatch("[^\n]+") do local n,x,y=l:match("^([^=]+)=([%-%d%.]+),([%-%d%.]+)$");if n=="_mq4menu" and tonumber(x) and tonumber(y) then w:SetPosition(tonumber(x),tonumber(y),0);break end end
+ end)
+ TheSim:GetPersistentString("mw_bp_mult",function(ok,data)
+  if not ok or not data or p._mq4menu~=w or not w.inst:IsValid() then return end
+  for l in data:gmatch("[^\n]+") do local n,v=l:match("^([^=]+)=([%d%.]+)$");if n=="_mq4menu" and tonumber(v) then local m=math.max(.5,math.min(2.5,tonumber(v)));w.MW_mult=m;w:SetScale(m,m,m);break end end
+ end)
+end
+local TK_SHARE_SOURCE=[======[
+-- Runs on the host/shard only. Standard named mod RPCs, no chat or dynamic entity netvars.
+local NS="DST_Toolkit_23";local HPNS="DST_Toolkit_HP26";local POPNS="dst_toolkit_hp_popup27"
+local shared=rawget(_G,"TK_SHARE_SERVER")
+if not shared then
+ shared={subscribers={},flags={boss=false,mobhp=false},owner=nil,task=nil}
+ rawset(_G,"TK_SHARE_SERVER",shared)
+end
+shared.version=27;shared.native=shared.native or {};shared.serial=shared.serial or {};shared.serialPlayers=shared.serialPlayers or {}
+local function popupSend(uid,kind,...)
+ if type(uid)~="string" or uid=="" or not CLIENT_RPC or not CLIENT_RPC.ShowPopup or type(SendRPCToClient)~="function" then return false end
+ local ok,v=pcall(SendRPCToClient,CLIENT_RPC.ShowPopup,uid,1,POPNS,true,kind,...)
+ return ok and v~=false
+end
+local function send(uid,message)
+ if type(uid)~="string" or uid=="" or type(message)~="string" or #message>8192 then return false end
+ if shared.native[uid] and popupSend(uid,"DATA",message) then return true end
+ local r=CLIENT_MOD_RPC and CLIENT_MOD_RPC[NS] and CLIENT_MOD_RPC[NS].Data
+ if not r or type(SendModRPCToClient)~="function" then return false end
+ local ok,value=pcall(SendModRPCToClient,r,uid,message);return ok and value~=false
+end
+local function validplayer(p) return p and p.IsValid and p:IsValid() and type(p.userid)=="string" and p.userid~="" end
+local function networkid(e)
+ if e.Network and type(e.Network.GetNetworkID)=="function" then local ok,v=pcall(e.Network.GetNetworkID,e.Network);if ok then return tonumber(v) end end
+end
+local function hp(e)
+ local h=e.components and e.components.health
+ if h and not e:HasTag("isdead") and type(h.currenthealth)=="number" and type(h.maxhealth)=="number" and h.currenthealth==h.currenthealth and h.currenthealth>0 and h.currenthealth<math.huge and h.maxhealth>0 and h.maxhealth<math.huge then return h.currenthealth,h.maxhealth end
+end
+function shared:sendFlags(uid)
+ self.last=self.last or {};self.last[uid]=nil
+ send(uid,"TKSHARE:mobhp:"..(self.flags.mobhp and "1" or "0"));send(uid,"TKSHARE:boss:"..(self.flags.boss and "1" or "0"))
+end
+function shared:sendData(uid,key,message)
+ self.last=self.last or {};local by=self.last[uid] or {};self.last[uid]=by
+ local prev=by[key];local now=GetTime()
+ if not prev or prev.message~=message or now-prev.sent>=1.35 then
+  if send(uid,message) then by[key]={message=message,sent=now} end
+ end
+end
+function shared:sendEntities(uid,rows)
+ if type(uid)~="string" or uid=="" then return false end
+ local r=CLIENT_MOD_RPC and CLIENT_MOD_RPC[HPNS] and CLIENT_MOD_RPC[HPNS].Snapshot
+ if not shared.native[uid] and (not r or type(SendModRPCToClient)~="function") then return false end
+ self.refs=self.refs or {}
+ local sig={}
+ local n=math.min(18,#rows)
+ for i=1,n do local v=rows[i];sig[i]=tostring(v.e.GUID or i)..":"..string.format("%.3f:%.3f",v.a,v.b) end
+ sig=table.concat(sig,";");local now=GetTime();local prev=self.refs[uid]
+ if prev and prev.sig==sig and now-prev.at<1.35 then return true end
+ self.hpseq=(self.hpseq or 0)+1;local seq=self.hpseq
+ local parts=math.max(1,math.ceil(n/6))
+ for part=1,parts do
+  local args={}
+  for i=(part-1)*6+1,math.min(part*6,n) do local v=rows[i];args[#args+1]=v.e;args[#args+1]=v.a;args[#args+1]=v.b end
+  local sent=self.native[uid] and popupSend(uid,"HP",seq,part,parts,unpack(args))
+  if not sent and r and type(SendModRPCToClient)=="function" then local ok,value=pcall(SendModRPCToClient,r,uid,seq,part,parts,unpack(args));sent=ok and value~=false end
+  if not sent then return false end
+ end
+ self.refs[uid]={sig=sig,at=now};return true
+end
+function shared:subscribe(player,version)
+ if (version~=23 and version~=25 and version~=26 and version~=27) or not validplayer(player) then return end
+ if self.owner and not validplayer(self.owner) then if self.task then self.task:Cancel();self.task=nil end;self.owner=nil;self.flags={boss=false,mobhp=false} end
+ self.native[player.userid]=version==27 and true or nil
+ self.subscribers[player.userid]=player;self.flagtime=self.flagtime or {};self.flagtime[player.userid]=GetTime();self.versions=self.versions or {};self.versions[player.userid]=version;self:sendFlags(player.userid);send(player.userid,"TKPROTO:25");send(player.userid,"TKPROTO:26");if version==27 then send(player.userid,"TKPROTO:27");send(player.userid,"TKREADY:27") end
+end
+function shared:poll()
+ if not validplayer(self.owner) then
+  self.flags={mobhp=false,boss=false}
+  for uid,pl in pairs(self.subscribers) do if validplayer(pl) then self:sendFlags(uid) else self.subscribers[uid]=nil end end
+  if self.task then self.task:Cancel();self.task=nil end;self.owner=nil;return
+ end
+ for uid,pl in pairs(self.subscribers) do
+  if not validplayer(pl) or pl.userid~=uid then self.subscribers[uid]=nil;if self.versions then self.versions[uid]=nil end;if self.last then self.last[uid]=nil end;if self.refs then self.refs[uid]=nil end;if self.flagtime then self.flagtime[uid]=nil end
+  elseif uid~=self.owner.userid or self.native[uid] then
+   self.flagtime=self.flagtime or {}
+   if not self.flagtime[uid] or GetTime()-self.flagtime[uid]>=4 then
+    self.flagtime[uid]=GetTime()
+    send(uid,"TKSHARE:mobhp:"..(self.flags.mobhp and "1" or "0"));send(uid,"TKSHARE:boss:"..(self.flags.boss and "1" or "0"))
+   end
+   local x,y,z=pl.Transform:GetWorldPosition();local out,refs={},{};local boss,dist
+   local ok,ents=pcall(TheSim.FindEntities,TheSim,x,y,z,30,nil,{"INLIMBO","FX","playerghost","isdead","wall","structure"})
+   if ok then
+    for _,e in ipairs(ents) do
+     if e~=pl and e:IsValid() then
+      local a,b=hp(e);local id=a and networkid(e)
+      if a then
+       local d=pl:GetDistanceSqToInst(e)
+       if self.flags.mobhp and d<=625 and not e:HasTag("wall") and not e:HasTag("structure") then refs[#refs+1]={e=e,a=a,b=b,d=d} end
+       if id and id>0 and self.flags.mobhp and d<=625 and not e:HasTag("wall") and not e:HasTag("structure") then out[#out+1]={s=string.format("%d,%.3f,%.3f;",id,a,b),legacy=string.format("%d,%.0f,%.0f;",id,a,b),d=d,id=id} end
+       if self.flags.boss and (e:HasTag("epic") or e:HasTag("boss") or e.prefab=="warg" or e.prefab=="spat" or e.prefab=="leif" or e.prefab=="leif_sparse" or e.prefab=="spiderqueen" or e.prefab=="lordfruitfly" or e:HasTag("deerclops") or e:HasTag("bearger") or e:HasTag("minotaur") or e:HasTag("spiderqueen")) and (not dist or d<dist) then boss={e=e,a=a,b=b,id=id or e.GUID or 1};dist=d end
+      end
+     end
+    end
+    if self.flags.mobhp then
+     if self.native[uid] then self:sendData(uid,"scan","TKSCAN27:"..tostring(#refs)) end
+     table.sort(refs,function(a,b)return a.d==b.d and (a.e.GUID or 0)<(b.e.GUID or 0) or a.d<b.d end)
+     if self.versions and (self.versions[uid] or 0)>=26 then self:sendEntities(uid,refs) end
+     table.sort(out,function(a,b)return a.d==b.d and a.id<b.id or a.d<b.d end);local list={};for i=1,math.min(18,#out) do list[i]=(self.versions and (self.versions[uid] or 23)>=25) and out[i].s or out[i].legacy end
+     self:sendData(uid,"mobhp","M5X:mobhp:"..(#list>0 and table.concat(list) or (#refs>0 and "error:network-id" or "none")))
+    end
+    if self.flags.boss then self:sendData(uid,"boss","M4B:"..(boss and string.format((self.versions and (self.versions[uid] or 23)>=25) and "%s|%.3f|%.3f|%d" or "%s|%.0f|%.0f|%d",boss.e.prefab,boss.a,boss.b,boss.id) or "none")) end
+   end
+  end
+ end
+end
+function shared:setFlag(player,key,on,native)
+ if (key~="mobhp" and key~="boss") or not validplayer(player) then return end
+ if self.owner and self.owner~=player and validplayer(self.owner) then return end
+ self.owner=player;self.flags[key]=not not on
+ if native then self.native[player.userid]=true;self.subscribers[player.userid]=player;self.versions=self.versions or {};self.versions[player.userid]=27;self:sendFlags(player.userid);send(player.userid,"TKREADY:27") end
+ for uid,pl in pairs(self.subscribers) do if validplayer(pl) and uid~=player.userid then self:sendFlags(uid) end end
+ if self.flags.mobhp or self.flags.boss then
+  if not self.task then self.task=player:DoPeriodicTask(.4,function() shared:poll() end,0) end
+ elseif self.task then self.task:Cancel();self.task=nil end
+end
+-- Control runs only from the admin's normal remote console, not from popup subscription.
+function shared:control(uid,key,on,seq)
+ if not TheWorld or not TheWorld.ismastersim or type(uid)~="string" or uid=="" or (key~="hello" and key~="mobhp" and key~="boss") then return false end
+ local player
+ for _,v in ipairs(AllPlayers or {}) do if v.userid==uid then player=v;break end end
+ if not player and type(ConsoleCommandPlayer)=="function" then local p=ConsoleCommandPlayer();if p and p.userid==uid then player=p end end
+ if not validplayer(player) then return false end
+ if key=="hello" then self:subscribe(player,27);send(uid,"TKREADY:27");return true end
+ if self.serialPlayers[uid]~=player then self.serialPlayers[uid]=player;self.serial[uid]={} end
+ self.serial[uid]=self.serial[uid] or {};local by=self.serial[uid]
+ if type(seq)~="number" or (by[key] and seq<by[key]) then return false end;by[key]=seq
+ for _,k in ipairs({"_bossTask","_tkMobHP","_epanim"}) do local t=player[k];if t and t.Cancel then t:Cancel();player[k]=nil end end
+ self:setFlag(player,key,on,true);return true
+end
+local maps=rawget(_G,"MOD_POPUPS_BY_POPUP_CODE")
+if type(maps)=="table" then
+ maps[POPNS]=maps[POPNS] or {};local entry=maps[POPNS][1] or {};maps[POPNS][1]=entry
+ if type(MOD_POPUP_IDS)=="table" then MOD_POPUP_IDS[POPNS]=MOD_POPUP_IDS[POPNS] or {[1]="TK27Health"} end
+ entry.id="TK27Health";entry.mod_name=POPNS;entry.code=1
+ entry.validaterpcfn=function(op,ver)return op=="SUBSCRIBE" and ver==27 end
+ entry.Close=function(self,player,op,ver)
+  if op~="SUBSCRIBE" or ver~=27 or not validplayer(player) then return end
+  local svc=rawget(_G,"TK_SHARE_SERVER");if svc then svc:subscribe(player,27) end
+ end
+ entry.fn=function(player,show,kind,...)
+  if show~=true or player~=ThePlayer then return end
+  if kind=="DATA" then local f=rawget(_G,"TK_RECEIVE_PACKET");if f then f(...) end
+  elseif kind=="HP" then local f=rawget(_G,"TK_RECEIVE_HP26");if f then f(...) end end
+ end
+end
+-- Version notification is optional; legacy clients ignore it.
+if type(AddModRPCHandler)=="function" and not (MOD_RPC and MOD_RPC[NS] and MOD_RPC[NS].Subscribe) then
+ AddModRPCHandler(NS,"Subscribe",function(player,version)local svc=rawget(_G,"TK_SHARE_SERVER");if svc then svc:subscribe(player,version) end end)
+end
+if type(AddClientModRPCHandler)=="function" and not (CLIENT_MOD_RPC and CLIENT_MOD_RPC[HPNS] and CLIENT_MOD_RPC[HPNS].Snapshot) then
+ AddClientModRPCHandler(HPNS,"Snapshot",function(...) local f=rawget(_G,"TK_RECEIVE_HP26");if f then f(...) end end)
+end
+if type(AddClientModRPCHandler)=="function" and not (CLIENT_MOD_RPC and CLIENT_MOD_RPC[NS] and CLIENT_MOD_RPC[NS].Data) then
+ AddClientModRPCHandler(NS,"Data",function(message)local f=rawget(_G,"TK_RECEIVE_PACKET");if f then f(message) end end)
+end
+
+]======]
+local function installTransport(p,apply)
+ local NS="DST_Toolkit_23";local HPNS="DST_Toolkit_HP26"
+ rawset(_G,"TK_SHARE_SERVER_SOURCE",TK_SHARE_SOURCE)
+ local init=TK_SHARE_SOURCE
+ if TheSim and type(TheSim.ZipAndEncodeString)=="function" then
+  local ok,packed=pcall(TheSim.ZipAndEncodeString,TheSim,TK_SHARE_SOURCE)
+  if ok and type(packed)=="string" and #packed<#TK_SHARE_SOURCE then
+   init="local _tk_ok,_tk_src=pcall(TheSim.DecodeAndUnzipString,TheSim,"..string.format("%q",packed)..");if _tk_ok and type(_tk_src)=='string' then local _tk_f=loadstring(_tk_src);if _tk_f then _tk_f() end end"
+  end
+ end
+ rawset(_G,"TK_SHARE_SERVER_INIT",init)
+ p._tkShared=p._tkShared or {};p._tkShareAuto=p._tkShareAuto or {};p._tkShareSuppress=p._tkShareSuppress or {};p._tkHPHandshake=false;p._tkServerReady=false
+ rawset(_G,"TK_REQUEST_HP",nil);p._tkRequestGeneration=nil
+ local function enabled(key)
+  local q=p._mq4 or {};return key=="mobhp" and q.mobhpTask~=nil or key=="boss" and q.boss and q.boss.inst and q.boss.inst:IsValid() and q.anim~=nil
+ end
+ rawset(_G,"TK_RECEIVE_HP26",function(...)
+  if ThePlayer~=p or not p:IsValid() then return end
+  local q=p._mq4;local fn=q and q.handlers and q.handlers.hp26
+  if fn then pcall(fn,...) end
+ end)
+ rawset(_G,"TK_RECEIVE_PACKET",function(message)
+  if ThePlayer~=p or not p:IsValid() or type(message)~="string" or #message>8192 then return end
+  local seq,part,parts,data=message:match("^TK28M:(%d+):(%d+):(%d+):(.*)$")
+  if seq then
+   seq,part,parts=tonumber(seq),tonumber(part),tonumber(parts)
+   if part<1 or parts<1 or part>parts or parts>5 or #data>220 then return end
+   local q=p._tk28Assembly
+   if not q or q.seq~=seq then
+    if q and seq<q.seq and GetTime()-q.at<3.5 then return end
+    q={seq=seq,parts=parts,n=0,data={},at=GetTime()};p._tk28Assembly=q
+   end
+   if q.parts~=parts or q.data[part] then return end
+   q.data[part]=data;q.n=q.n+1
+   if q.n==parts then
+    local payload=table.concat(q.data)
+    local f=rawget(_G,"TK_LOCAL_DATA");if f then pcall(f,"M5X:mobhp:"..payload) end
+   end
+   return
+  end
+  local direct=message:match("^TK28DIRECT:(%a+)$")
+  if direct=="mobhp" or direct=="boss" then p._tk28Ack=p._tk28Ack or {};p._tk28Ack[direct]=true;return end
+  if message=="TKREADY:27" then
+   p._tk27Ready=true;p._tkServerReady=true
+   for k,v in pairs(p._tk28Direct or {}) do if v and not (p._tk28Ack and p._tk28Ack[k]) then direct28(p,k,false);p._tk28Direct[k]=nil end end
+   return
+  end
+  local scan=message:match("^TKSCAN27:(%d+)$");if scan then p._tk27ServerCount=tonumber(scan);return end
+  if message=="TKREADY:26" then p._tkServerReady=true;return end
+  local ver=message:match("^TKPROTO:(%d+)$");ver=tonumber(ver)
+  if ver==25 or ver==26 or ver==27 then
+   if ver==26 then p._tkServerReady=true elseif ver==27 then p._tk27Ready=true;p._tkServerReady=true end
+   if ver>(p._tkHPProtocol or 23) then p._tkHPProtocol=ver;if p.DoTaskInTime then p:DoTaskInTime(1.2,function() if ThePlayer==p then local f=rawget(_G,"TK_REQUEST_HP");if f then f() end end end) end end
+   return
+  end
+  local key,value=message:match("^TKSHARE:(%a+):([01])$")
+  if key=="mobhp" or key=="boss" then
+   p._tkHPHandshake=true;local on=value=="1";local old=p._tkShared[key];p._tkShared[key]=on
+   if on and not p._tkShareSuppress[key] and not enabled(key) then
+    p._tkApplyingShare=true;local ok,e=pcall(apply,key,true);p._tkApplyingShare=nil
+    if ok and enabled(key) then p._tkShareAuto[key]=true else if not ok then Networking_SystemMessage("Toolkit HP: "..tostring(e)) end end
+   elseif not on then
+    p._tkShareSuppress[key]=nil
+    local admin=TheWorld.ismastersim; if not admin and TheNet and type(TheNet.GetIsServerAdmin)=="function" then local ok,v=pcall(TheNet.GetIsServerAdmin,TheNet);admin=ok and v end
+    if key=="mobhp" and p._mq4 and p._mq4.handlers and p._mq4.handlers.mobhp and not admin then p._mq4.handlers.mobhp("none");if p._mq4.handlers.hp26Clear then p._mq4.handlers.hp26Clear() end;p._mq4.mobhpDataAt=nil end
+    if p._tkShareAuto[key] then p._tkApplyingShare=true;pcall(apply,key,false);p._tkApplyingShare=nil;p._tkShareAuto[key]=nil end
+   end
+   return
+  end
+  local route=rawget(_G,"TK_LOCAL_DATA");if route then pcall(route,message) end
+ end)
+ local native=installHP27Control(p)
+ if native and not TheWorld.ismastersim then
+  local generation=p._tk27Generation;local function subscribe() if ThePlayer==p and p._tk27Generation==generation and not p._tk27Ready then local f=rawget(_G,"TK27_HP_CONTROL");if f then f("hello") end end end
+  rawset(_G,"TK_REQUEST_HP",subscribe)
+  p:DoTaskInTime(1,subscribe);p:DoTaskInTime(4,subscribe);p:DoTaskInTime(10,subscribe)
+ end
+ if type(AddModRPCHandler)~="function" or type(AddClientModRPCHandler)~="function" then
+  -- Even an older mobile build without named RPC must stop the legacy
+  -- broadcast tasks belonging to this player; never fall back to chat.
+  local cleanup=[=[for _,key in ipairs({'_bossTask','_bs','_mq5food','_mq5buff','_mq5fire','_mq5ride','_tkMobHP'}) do if p[key] then p[key]:Cancel();p[key]=nil end end;if p._mq5damage then p:RemoveEventCallback('onhitother',p._mq5damage);p._mq5damage=nil end]=]
+  if TheWorld and TheWorld.ismastersim then pcall(function() assert(loadstring(TK_SHARE_SOURCE))();assert(loadstring("local p=ThePlayer;"..cleanup))() end)
+  elseif not native and TheNet and type(TheNet.GetIsServerAdmin)=="function" and type(TheNet.SendRemoteExecute)=="function" then
+   local ok,allowed=pcall(TheNet.GetIsServerAdmin,TheNet);local uid=p.userid
+   if (not uid or uid=="") and type(TheNet.GetUserID)=="function" then local yes,v=pcall(TheNet.GetUserID,TheNet);if yes then uid=v end end
+   if ok and allowed and type(uid)=="string" and uid~="" then local x,y,z=p.Transform:GetWorldPosition();pcall(sendRemoteProgram,p,"local uid="..string.format("%q",uid)..";local p;for _,v in ipairs(AllPlayers or {}) do if v.userid==uid then p=v;break end end;if not p then local v=ConsoleCommandPlayer();if v and v.userid==uid then p=v end end;if not p or not p:IsValid() then return end;"..cleanup) end
+  end
+  return false
+ end
+ -- Register the new isolated namespace separately; legacy Data remains intact.
+ if not (CLIENT_MOD_RPC and CLIENT_MOD_RPC[HPNS] and CLIENT_MOD_RPC[HPNS].Snapshot) then
+  AddClientModRPCHandler(HPNS,"Snapshot",function(...) local f=rawget(_G,"TK_RECEIVE_HP26");if f then f(...) end end)
+ end
+ -- Same registration order and names on both endpoints; actual network sender is supplied by the game.
+ if not (MOD_RPC and MOD_RPC[NS] and MOD_RPC[NS].Subscribe) then
+  AddModRPCHandler(NS,"Subscribe",function(player,version)local svc=rawget(_G,"TK_SHARE_SERVER");if svc then svc:subscribe(player,version) end end)
+ end
+ if not (CLIENT_MOD_RPC and CLIENT_MOD_RPC[NS] and CLIENT_MOD_RPC[NS].Data) then
+  AddClientModRPCHandler(NS,"Data",function(message)local f=rawget(_G,"TK_RECEIVE_PACKET");if f then f(message) end end)
+ end
+ local stopOld=[=[if TK_SHARE_SERVER and TK_SHARE_SERVER.owner==p then TK_SHARE_SERVER:setFlag(p,'mobhp',false);TK_SHARE_SERVER:setFlag(p,'boss',false) end;for _,key in ipairs({'_bossTask','_bs','_mq5food','_mq5buff','_mq5fire','_mq5ride','_tkMobHP'}) do if p[key] then p[key]:Cancel();p[key]=nil end end;if p._mq5damage then p:RemoveEventCallback('onhitother',p._mq5damage);p._mq5damage=nil end]=]
+ if TheWorld and TheWorld.ismastersim then
+  assert(loadstring(TK_SHARE_SOURCE))()
+  assert(loadstring("local p=ThePlayer;"..stopOld))()
+ else
+  local allowed=false;if TheNet and type(TheNet.GetIsServerAdmin)=="function" then local ok,v=pcall(TheNet.GetIsServerAdmin,TheNet);allowed=ok and v end
+  if not native and allowed and TheNet and TheNet.SendRemoteExecute then
+   local uid=p.userid
+   if (not uid or uid=="") and type(TheNet.GetUserID)=="function" then local ok,v=pcall(TheNet.GetUserID,TheNet);if ok then uid=v end end
+   if type(uid)=="string" and uid~="" then
+    local x,y,z=p.Transform:GetWorldPosition()
+    local code="local uid="..string.format("%q",uid)..";local p;for _,v in ipairs(AllPlayers or {}) do if v.userid==uid then p=v;break end end;if not p then local v=ConsoleCommandPlayer();if v and v.userid==uid then p=v end end;if not p or not p:IsValid() then return end;"..stopOld..";"..init..";local r=CLIENT_MOD_RPC and CLIENT_MOD_RPC.DST_Toolkit_23 and CLIENT_MOD_RPC.DST_Toolkit_23.Data;if r and SendModRPCToClient then pcall(SendModRPCToClient,r,uid,'TKREADY:26') end"
+    pcall(sendRemoteProgram,p,code)
+   end
+  end
+  if native then return true end
+  -- Standard mod RPC subscription only for a client which has run Toolkit.
+  local lastRequest=-100;local subscription={};p._tkRequestGeneration=subscription
+  local function subscribe(force)
+   if ThePlayer~=p or not p:IsValid() or p._tkRequestGeneration~=subscription or (not force and p._tkHPHandshake) or GetTime()-lastRequest<1 then return end
+   local r=MOD_RPC and MOD_RPC[NS] and MOD_RPC[NS].Subscribe
+   if r and type(SendModRPCToServer)=="function" then lastRequest=GetTime();pcall(SendModRPCToServer,r,p._tkHPProtocol or 23) end
+  end
+  rawset(_G,"TK_REQUEST_HP",function() subscribe(true) end)
+  p._tkHPProtocol=nil
+  if p.DoTaskInTime then
+   -- Bounded retries handle an RPC registration race; no repeating messages on unmodded servers.
+   p:DoTaskInTime(1,function()subscribe(false)end)
+   p:DoTaskInTime(4,function()subscribe(false)end)
+   p:DoTaskInTime(12,function()subscribe(false)end)
+  else subscribe(false) end
+ end
+ return true
+end
+local function launch()
+ local p=ThePlayer
+ if not p or not p.HUD then return end
+ local generation={};p._tkLaunchGeneration=generation
+ local previous=rawget(_G,"TK_NATIVE_SCREEN")
+ if previous and TheFrontEnd:GetActiveScreen()==previous and previous.Close then previous:Close() end
+ TheSim:GetPersistentString("mq18_heal_profile",function(ok,value) local m=tonumber(value);if ok and m and m>=1 and m<=3 then rawset(_G,"MQ18_HEAL_PROFILE",m) end end)
+TheSim:GetPersistentString("mq18_hp_mode",function(ok,value) local m=tonumber(value);if ok and m and m>=1 and m<=3 then rawset(_G,"MQ18_HP_MODE",m) end end)
+local presentation_ok,presentation_error=pcall(installPresentation,ThePlayer)
+if not presentation_ok then Networking_SystemMessage("Toolkit visual setup: "..tostring(presentation_error)) end
+ if p._mq18requests then for k,v in pairs(p._mq18requests) do p._mq18requests[k]=v+1 end end
+ p._mqkitchenreq=(p._mqkitchenreq or 0)+1
+ local kitchen=p._mqkitchen
+ if kitchen then kitchen.active=false;kitchen.options=false;if kitchen.task then kitchen.task:Cancel() end;for _,w in ipairs({kitchen.root,kitchen.panel}) do if w and w.inst and w.inst:IsValid() then w:Kill() end end end
+ p._mqkitchen=nil;p._mq4kitchen=nil
+ local danger=p._tkDanger;if danger then if danger.task then danger.task:Cancel() end;if danger.root and danger.root.inst:IsValid() then if danger.root.StopUpdating then danger.root:StopUpdating() end;danger.root:Kill() end;p._tkDanger=nil end
+ local warehouse=p._tkWarehouse;if warehouse then if warehouse.stop then pcall(warehouse.stop) end;if warehouse.task then warehouse.task:Cancel() end;if warehouse.root and warehouse.root.inst and warehouse.root.inst:IsValid() then warehouse.root:Kill() end;p._tkWarehouse=nil;p._mq4warehouse=nil end
+ p._tkShared={};p._tkShareAuto={};p._tkShareSuppress={}
+ local oldhp=p._mq4
+ if TheWorld.ismastersim and p._bossTask then p._bossTask:Cancel();p._bossTask=nil end
+ if oldhp then
+  for _,key in ipairs({"mobhpTask","anim","bossLocalTask","damageanim","beefvis","buffvis","firevis","ridevis","cooktask","lighttask","fueltask"}) do local task=oldhp[key];if task then task:Cancel();oldhp[key]=nil end end
+  for _,key in ipairs({"mobhpRoot","boss","damageroot","beefroot","fireRoot","fire","fireroot","buff","buffroot","ride","rideroot","cookroot","cook"}) do
+   local w=oldhp[key];if w and w.inst and w.inst:IsValid() then if w.StopUpdating then w:StopUpdating() end;w:Kill() end;oldhp[key]=nil
+  end
+  oldhp.mobhpBars=nil;oldhp.mobhpDataAt=nil;oldhp.beef=nil;oldhp.foodvalues=nil;oldhp.foodtime=nil;oldhp.handlers={};for _,mod in ipairs({"widgets/itemtile","widgets/inventorybar"}) do local ok,w=pcall(require,mod);if ok and w._mq5desc then w.GetDescriptionString=w._mq5desc end end
+  p._bHUD=nil;p._mq4beef2=nil;p._mq4fire=nil;p._mq4ride=nil;p._mq4buff=nil;p._mq4cook2=nil;p._mq4cook=nil
+ end
+ -- Stop old features on explicit reload; restore profile remains an explicit menu action.
+ local function clean(q,k,slot)
+  if not q then return end
+  if q[k.."task"] then q[k.."task"]:Cancel();q[k.."task"]=nil end
+  for _,suffix in ipairs({"root","overlay"}) do
+   local w=q[k..suffix];if w and w.inst and w.inst:IsValid() then w:Kill() end
+   q[k..suffix]=nil
+  end
+  p[slot]=nil
+ end
+ if p then
+  for _,k in ipairs({"range","armor","rarity","gather","localburn","day","forest"}) do clean(p._mq6,k,"_mq4local"..k) end
+  if p._mq4 then for _,key in ipairs({"lighttask","fueltask"}) do if p._mq4[key] then p._mq4[key]:Cancel();p._mq4[key]=nil end end end
+  local q=p._mq6
+  if q and q.raritymarks then
+   for _,w in pairs(q.raritymarks) do if w and w.inst and w.inst:IsValid() then w:Kill() end end
+   q.raritymarks=nil
+  end
+  clean(p._mq7,"memory","_mq4farmmemory")
+  -- Replace old running gardening closures only on explicit reload.
+  for _,k in ipairs({"till","farm","crop","smartpot","book"}) do clean(p._mq7,k,"_mq4farm"..k) end
+  if p._mq7 then
+   p._mq7.memoryenabled=false;p._mq7.tilling=false;p._mq7.farmmode=0
+   p._mq7.smartplan=nil;p._mq7.preview=nil;p._mq7.farmoptions=false;p._mq7.farm24LastTiles=nil;p._mq7.farm241Guide=nil
+  end
+ end
+ if p and p._mqabi_retreat then
+  local v=p._mqabi_retreat;v.active=false
+  if v.task then v.task:Cancel() end
+  if v.root and v.root.inst and v.root.inst:IsValid() then v.root:Kill() end
+  p._mqabi_retreat=nil;p._mq4auto_abigail=nil
+ end
+ if p and p._mq178r then
+  for k,v in pairs(p._mq178r) do
+   v.active=false;if v.unhook then v.unhook() end
+   if v.task then v.task:Cancel() end
+   if v.root and v.root.inst and v.root.inst:IsValid() then v.root:Kill() end
+   p["_mq4auto_"..k]=nil
+  end
+  p._mq178r=nil
+ end
+ if p and p._mq178_requests then for k,v in pairs(p._mq178_requests) do p._mq178_requests[k]=v+1 end end
+ Networking_SystemMessage("DST Toolkit 3.0 • живые HP и боевые предупреждения")
+ TheSim:SetPersistentString("mq4_pack",s,false,function()
+  local ok,err=pcall(function()
+   if ThePlayer~=p or not p:IsValid() or p._tkLaunchGeneration~=generation then return end
+   installMenuButton(p)
+   local apply=f()
+   p._mqpause=false;p._tkErrors={};if p._tkPending then for key,n in pairs(p._tkPending) do p._tkPending[key]=n+1 end end
+   installExternal()
+   local tok,terr=pcall(installTransport,p,apply);if not tok then Networking_SystemMessage("Toolkit: адресный RPC недоступен: "..tostring(terr)) end
+   rawset(_G,"TK_HP_CHECK",function()
+    if ThePlayer~=p or not TheWorld then return end
+    local x,y,z=p.Transform:GetWorldPosition();local n,actual,identified=0,0,0
+    local ok,ents=pcall(TheSim.FindEntities,TheSim,x,y,z,25,nil,{"INLIMBO","FX","wall","structure"})
+    if ok then for _,e in ipairs(ents or {}) do
+     if e~=p and e:IsValid() then
+      n=n+1;local h=e.components and e.components.health
+      if h and type(h.currenthealth)=="number" and type(h.maxhealth)=="number" and h.maxhealth>0 then actual=actual+1 end
+      if e.Network and type(e.Network.GetNetworkID)=="function" then local yes,id=pcall(e.Network.GetNetworkID,e.Network);if yes and tonumber(id) and tonumber(id)>0 then identified=identified+1 end end
+     end
+    end end
+    local admin=false;if TheNet and type(TheNet.GetIsServerAdmin)=="function" then local yes,v=pcall(TheNet.GetIsServerAdmin,TheNet);admin=yes and not not v end
+    local q=p._mq4 or {};local rpc=CLIENT_MOD_RPC and CLIENT_MOD_RPC.DST_Toolkit_HP26 and CLIENT_MOD_RPC.DST_Toolkit_HP26.Snapshot
+    local age=q.mobhpDataAt and string.format("%.1fs",GetTime()-q.mobhpDataAt) or "-"
+    local uid=p.userid or (TheNet and type(TheNet.GetUserID)=="function" and TheNet:GetUserID())
+    Networking_SystemMessage(string.format("TK3.0 LINK: master=%s admin=%s uid=%s popup=%s RPC=%s sent=%s ready=%s",tostring(not not TheWorld.ismastersim),tostring(admin),tostring(type(uid)=="string" and uid~=""),tostring(not not p._tkPopup27),tostring(not not rpc),tostring(not not p._tk27Sent),tostring(not not (p._tk27Ready or p._tkServerReady))).." direct="..tostring(not not (p._tk28Ack and (p._tk28Ack.mobhp or p._tk28Ack.boss))))
+    Networking_SystemMessage(string.format("TK3.0 DATA: entities=%d liveHP=%d netID=%d age=%s server=%s matched=%s",n,actual,identified,age,tostring(p._tk27ServerCount or "-"),tostring(q.mobhpRefCount or "-")))
+   end)
+
+   rawset(_G,"TK_OPEN_NATIVE",function()
+    if ThePlayer~=p then return end
+    local ok,err=pcall(apply,"menu");if not ok then Networking_SystemMessage("Toolkit: "..tostring(err)) end
+   end)
+   rawset(_G,"MW_CSS_OPENING",false);rawset(_G,"TK_NATIVE_SCREEN",nil)
+   apply("menu")
+  end)
+  if not ok then Networking_SystemMessage(tostring(err)) end
+ end)
+ 
+end
+-- Stage every module in memory and compile before changing persistent packs.
+local bootplayer=ThePlayer
+local token={}
+rawset(_G,"MQ4_BOOT_TOKEN",token)
+local base="https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./"
+local modules={
+ {"mq18_client","35a928092dcd082810bb3eb70d93e7c308622421/dst_toolkit_2_9_client.lua"},
+ {"mq18_warly","35a928092dcd082810bb3eb70d93e7c308622421/dst_toolkit_2_9_warly.lua"},
+ {"mq18_farm","35a928092dcd082810bb3eb70d93e7c308622421/dst_toolkit_2_9_farm.lua"},
+ {"mq18_kitchen","35a928092dcd082810bb3eb70d93e7c308622421/dst_toolkit_2_9_kitchen.lua"},
+ {"tk23_danger","de2eec818ba24342f27192895e73b2a96cc0eaeb/dst_toolkit_3_0_danger.lua"},
+ {"tk23_warehouse","35a928092dcd082810bb3eb70d93e7c308622421/dst_toolkit_2_9_warehouse.lua"},
+}
+local function still()
+ return rawget(_G,"MQ4_BOOT_TOKEN")==token and ThePlayer==bootplayer and bootplayer and bootplayer:IsValid() and bootplayer.HUD
+end
+local function abort(msg)
+ if still() then rawset(_G,"MQ4_BOOT_TOKEN",nil);Networking_SystemMessage("Toolkit: "..msg) end
+end
+local staged={}
+bootplayer:DoTaskInTime(60,function() if still() then abort("Загрузка прервана по тайм-ауту. Попробуй снова.") end end)
+local function save(i)
+ if not still() then return end
+ if i>#modules then
+  local cache={player=bootplayer,loaders={},features={}}
+  for j,m in ipairs(modules) do cache.loaders[m[1]]=assert(loadstring(staged[j])) end
+  rawset(_G,"TK_MODULE_CACHE",cache);rawset(_G,"MQ4_BOOT_TOKEN",nil);launch();return
+ end
+ TheSim:SetPersistentString(modules[i][1],staged[i],false,function()
+  if not still() then return end
+  TheSim:GetPersistentString(modules[i][1],function(ok,value)
+   if not still() then return end
+   if not ok or value~=staged[i] then abort("Ошибка записи модуля; старый запуск сохранён.");return end
+   save(i+1)
+  end)
+ end)
+end
+local function fetch(i)
+ if not still() then return end
+ if i>#modules then save(1);return end
+ TheSim:QueryServer(base..modules[i][2],function(a,b,code)
+  if not still() then return end
+  if not a or not b or (code and code~=200) then abort("Не удалось скачать модуль. Предыдущая версия сохранена.");return end
+  local m,e=loadstring(a)
+  local expected=modules[i][1]=="tk23_danger" and "DST Toolkit 3.0 / native module" or "DST Toolkit 2.9 / native module"
+  if not m or not a:find(expected,1,true) then abort("Ошибка модуля: "..tostring(e or "неверная версия"));return end
+  staged[i]=a;fetch(i+1)
+ end,"GET")
+end
+fetch(1)
