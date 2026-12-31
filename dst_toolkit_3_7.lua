@@ -584,7 +584,7 @@ if k=="menu" then
   {"Кухня",{"kitchen","cook","smartpot","food","book"}},
   {"Бифало",{"beef","ride"}},
   {"Избранное",{}},
-  {"Настройки",{"opacity","panels","hpstyle","bossstyle","hpmode","healprofile","mover","restore","advanced","hpcheck"}}
+  {"Настройки",{"opacity","panels","hpstyle","bossstyle","hpvisibility","hpmode","healprofile","mover","restore","advanced","hpcheck"}}
  }
  -- title, description, guidance, icon, host-only (unless explicitly noted)
  local defs={
@@ -618,6 +618,7 @@ if k=="menu" then
   panels={"Панели HUD","Скрыть или восстановить панели","Не останавливает автоматизацию и HP.","gears"},
   hpstyle={"Стиль HP","Оформление шкал существ","Резной, Standard, Simple, Shadow, Claw, Сердца, Epic, Info.","healingsalve"},
   bossstyle={"Стиль босса","Оформление отдельной полосы босса","Независимо от HP существ. Epic + Сердца можно сочетать.","healingsalve"},
+  hpvisibility={"Показ HP","Все, только бой или цель","Фильтр только над существами. Бой: реальная цель или недавно полученный урон; Цель: выбранное существо.","healingsalve"},
   hpmode={"Подпись HP","Числа, проценты или только шкала","Применяется к полоскам существ.","healingsalve"},
   healprofile={"Порог лечения","Настроить автоматическое лечение","25→60%, 35→70%, 50→85%.","perogies"},
   mover={"Положение HUD","Открыть редактор кнопок","Сохраняет положение и масштаб.","gears"},
@@ -625,7 +626,7 @@ if k=="menu" then
   advanced={"Внешние команды","Оригинальный менеджер дополнительных команд","Отдельный инструмент; основные команды работают без него.","gears"},
   hpcheck={"Диагностика HP","Проверить подключение HP","Показывает две строки диагностики только на твоём клиенте.","healingsalve"}
  }
- local special={opacity=true,panels=true,hpstyle=true,bossstyle=true,hpmode=true,healprofile=true,mover=true,restore=true,advanced=true,hpcheck=true}
+ local special={opacity=true,panels=true,hpstyle=true,bossstyle=true,hpvisibility=true,hpmode=true,healprofile=true,mover=true,restore=true,advanced=true,hpcheck=true}
  local panelOnly={warehouse=true,gather=true,till=true,farm=true,kitchen=true,smartpot=true,book=true,crop=true,cook=true}
  local function valid(w) return w and w.inst and w.inst:IsValid() end
  local function host()
@@ -721,6 +722,7 @@ if k=="menu" then
   if key=="opacity" then state=tostring(rawget(_G,"TK_HUD_OPACITY") or 60).."%"
   elseif key=="panels" then state=rawget(_G,"TK_HUD_HIDDEN") and "Скрыты" or "Видны"
   elseif key=="hpstyle" or key=="bossstyle" then state=({"Резной","Standard","Simple","Shadow","Claw","Сердца","Epic","Info"})[tonumber(rawget(_G,key=="hpstyle" and "MQ18_HP_STYLE" or "MQ18_BOSS_HP_STYLE")) or (key=="hpstyle" and 6 or 7)] or "Резной"
+  elseif key=="hpvisibility" then state=({"Все","Бой","Цель"})[tonumber(rawget(_G,"MQ18_HP_VISIBILITY")) or 1] or "Все"
   elseif key=="hpmode" then state=({"Числа","Проценты","Шкала"})[tonumber(rawget(_G,"MQ18_HP_MODE")) or 1] or "Числа"
   elseif key=="healprofile" then state=({"25 → 60%","35 → 70%","50 → 85%"})[tonumber(rawget(_G,"MQ18_HEAL_PROFILE")) or 2] or "35 → 70%"
   elseif key=="mover" or key=="advanced" then state="Открыть"
@@ -881,6 +883,7 @@ if k=="menu" then
    elseif key=="opacity" then local n=tonumber(rawget(_G,"TK_HUD_OPACITY")) or 60;local f=rawget(_G,"TK_SET_OPACITY");if f then f(n==35 and 60 or n==60 and 85 or 35,true) end
    elseif key=="panels" then local f=rawget(_G,"TK_SET_HIDDEN");if f then f(not rawget(_G,"TK_HUD_HIDDEN"),true) end
    elseif key=="hpstyle" or key=="bossstyle" then local g=key=="hpstyle" and "MQ18_HP_STYLE" or "MQ18_BOSS_HP_STYLE";local v=(tonumber(rawget(_G,g)) or (key=="hpstyle" and 6 or 7))%8+1;rawset(_G,g,v);TheSim:SetPersistentString(key=="hpstyle" and "mq18_hp_style" or "mq18_boss_hp_style",tostring(v),false)
+   elseif key=="hpvisibility" then local v=(tonumber(rawget(_G,"MQ18_HP_VISIBILITY")) or 1)%3+1;rawset(_G,"MQ18_HP_VISIBILITY",v);TheSim:SetPersistentString("mq18_hp_visibility",tostring(v),false)
    elseif key=="hpmode" then local v=(tonumber(rawget(_G,"MQ18_HP_MODE")) or 1)%3+1;rawset(_G,"MQ18_HP_MODE",v);TheSim:SetPersistentString("mq18_hp_mode",tostring(v),false)
    elseif key=="healprofile" then local v=(tonumber(rawget(_G,"MQ18_HEAL_PROFILE")) or 2)%3+1;rawset(_G,"MQ18_HEAL_PROFILE",v);TheSim:SetPersistentString("mq18_heal_profile",tostring(v),false)
    elseif key=="mover" then self:OpenMover();return
@@ -1247,21 +1250,60 @@ local function heartsPaint(o,v,trail)
   end
  end
 end
-local function epicColor(prefab)
- local n=(prefab or ''):lower()
- if n:find('deerclops',1,true) or n:find('moose',1,true) then return .68,.78,.85
- elseif n:find('dragonfly',1,true) or n:find('beequeen',1,true) then return .88,.66,.29
- elseif n:find('malbatross',1,true) or n:find('crabking',1,true) or n:find('shark',1,true) then return .59,.68,.85
- elseif n:find('toadstool',1,true) then return .62,.72,.44
- elseif n:find('alterguardian',1,true) or n:find('lunar',1,true) then return .70,.87,.88
- elseif n:find('shadow',1,true) or n:find('stalker',1,true) or n:find('daywalker',1,true) then return .70,.53,.78
- elseif n:find('klaus',1,true) or n:find('warg',1,true) then return .83,.54,.52 end
- return .78,.72,.66
+-- Original Epic Workshop uses boss appearance/build themes. Our mobile
+-- palette is independently tuned for small dark tracks rather than copying art or tables.
+local function actualBuild(e)
+ if e and e.AnimState and type(e.AnimState.GetBuild)=='function' then
+  local ok,v=pcall(e.AnimState.GetBuild,e.AnimState);if ok and type(v)=='string' then return v end
+ end
 end
-local function styleColor(style,prefab,player,critical)
- if style==2 then return .20,.88,.08 elseif style==3 then return .42,.62,.13
- elseif style==4 then return .12,.91,.08 elseif style==5 then return .32,.90,.15
- elseif style==7 then return epicColor(prefab) end
+local function epicColor(prefab,build)
+ local n=(prefab or ''):lower();local a=(build or ''):lower()
+ local function is(t) return n:find(t,1,true) or a:find(t,1,true) end
+ if is('mutated') then return .52,.77,.71 end
+ if is('deerclops') then if is('yule') then return .86,.40,.32 end;return .64,.73,.81
+ elseif is('dragonfly') then if is('fire') then return .97,.45,.16 elseif is('yule') then return .90,.73,.30 end;return .43,.65,.36
+ elseif is('bearger') then if is('yule') then return .83,.83,.66 end;return .32,.34,.32
+ elseif is('moose') then return .57,.55,.44
+ elseif is('beequeen') then return .82,.50,.23
+ elseif is('klaus') then return .83,.32,.28
+ elseif is('malbatross') then return .47,.56,.79
+ elseif is('crabking') then return .88,.86,.49
+ elseif is('shark') then return .64,.74,.85
+ elseif is('toadstool_dark') then return .86,.76,.27
+ elseif is('toadstool') then return .58,.39,.69
+ elseif is('stalker_atrium') then return .77,.41,.49
+ elseif is('stalker_forest') then return .60,.72,.34
+ elseif is('stalker') then return .72,.57,.80
+ elseif is('alterguardian_phase3') then return .65,.86,.93
+ elseif is('alterguardian_phase2') then return .47,.77,.62
+ elseif is('alterguardian') or is('lunar') then return .45,.57,.72
+ elseif is('twin1') or is('twinofterror1') then return .72,.46,.25
+ elseif is('twin2') or is('twinofterror2') then return .31,.51,.66
+ elseif is('eyeofterror') then return .74,.30,.27
+ elseif is('daywalker2') then return .72,.50,.25
+ elseif is('shadow') or is('daywalker') then return .57,.45,.71
+ elseif is('spiderqueen') then return .80,.55,.63
+ elseif is('leif') or is('treeguard') then return .37,.59,.39
+ elseif is('antlion') then return .65,.37,.24
+ elseif is('lordfruitfly') then return .91,.72,.39
+ elseif is('warg') then return .67,.48,.50 end
+ return .74,.70,.65
+end
+-- Dynamic health palette: measured fraction, not the animated fill position.
+local function styleColor(style,prefab,player,critical,goal,build)
+ if style>=2 and style<=5 then
+  local f=math.max(0,math.min(1,tonumber(goal) or 1));f=math.floor(f*40+.5)/40
+  local lowR,lowG,lowB=.93,.18,.10
+  local midR,midG,midB=.98,.65,.13
+  local highR,highG,highB=style==3 and .42 or style==5 and .32 or style==4 and .12 or .20,style==3 and .78 or .90,style==3 and .16 or .10
+  local r,g,b
+  if f<.5 then local t=f*2;r,g,b=lowR+(midR-lowR)*t,lowG+(midG-lowG)*t,lowB+(midB-lowB)*t
+  else local t=(f-.5)*2;r,g,b=midR+(highR-midR)*t,midG+(highG-midG)*t,midB+(highB-midB)*t end
+  local dark=style==3 and .80 or 1
+  return r*dark,g*dark,b*dark
+ end
+ if style==7 then return epicColor(prefab,build) end
  if player then return .28,.59,.67 elseif critical then return .92,.26,.14 end
  return .69,.25,.15
 end
@@ -1368,8 +1410,9 @@ if p._tkErrors then p._tkErrors.boss=nil end
 local n,a,b,id=m:match('^([^|]+)|([%d%.]+)|([%d%.]+)|(%d+)$')
 local cur,mx=healthpair(tonumber(a),tonumber(b));if not n or not cur or cur<=0 then self.id=nil;self:Hide();return end
 self.prefab=n;self.actualCur=cur;self.actualMax=mx
+if origin~='local' then self.themeEntity=nil end
 local goal=math.min(1,cur/mx);local old=self.goal
-if self.id~=id then self.v=goal;self.trail=goal;self.hold=0;self.birth=self.last;self.flashAt=nil;self.heal=nil
+if self.id~=id then self.themeBuild=nil;self.themeAt=nil;self.v=goal;self.trail=goal;self.hold=0;self.birth=self.last;self.flashAt=nil;self.heal=nil
 elseif old and goal<old then self.trail=math.max(self.trail or self.v,self.v,old);self.hold=self.last+.24;self.flashAt=self.last;self.heal=false
 elseif old and goal>old then self.trail=self.v;self.hold=0;self.flashAt=self.last;self.heal=true end;self.goal=goal;self.id=id
 local title=name(n);if self.lastTitle~=title then self.lastTitle=title;if type(self.title.SetTruncatedString)=='function' then self.title:SetTruncatedString(title,258,40,true) else self.title:SetString(title) end end
@@ -1379,14 +1422,20 @@ self:Show()
 end
 function w:paint()
  local style=hpStyle(true);bossLayout(self,style)
- if style==6 then heartsPaint(self,self.v,self.trail);return elseif style==8 then return end
+ if style==6 then heartsPaint(self,self.goal,self.trail);return elseif style==8 then return end
  local width=self.vitalWidth;local l,t=width*self.v,width*(self.trail or self.v);local yy,h=self.railY,self.railH
  if not self.drawnV or math.abs(self.drawnV-l)>=.12 or (self.v==self.goal and l~=self.drawnV) then
   self.drawnV=l;self.fill:SetSize(math.max(.1,l),h);self.fill:SetPosition((l-width)/2,yy,0)
   self.shine:SetSize(math.max(.1,l),math.max(1,h*.17));self.shine:SetPosition((l-width)/2,yy+h*.41,0)
  end
  if not self.drawnTrail or math.abs(self.drawnTrail-t)>=.12 or (self.trail==self.goal and t~=self.drawnTrail) then self.drawnTrail=t;self.tail:SetSize(math.max(.1,t),h);self.tail:SetPosition((t-width)/2,yy,0) end
- local r,g,b=styleColor(style,self.prefab,false,self.goal<=.25);if style==1 and self.goal>.25 then r,g,b=.67,.17,.12 end;vitalLight(self,GetTime(),r,g,b)
+ if style==7 and (not self.themeAt or GetTime()-self.themeAt>=.25) then
+  self.themeAt=GetTime();local e=self.themeEntity
+  local link=Q.mobhpBossLink
+  if not e and link and link.id==self.id then e=link.e end
+  if e and e.IsValid and e:IsValid() and e.prefab==self.prefab then self.themeBuild=actualBuild(e) else self.themeBuild=nil end
+ end
+ local r,g,b=styleColor(style,self.prefab,false,self.goal<=.25,self.goal,self.themeBuild);if style==1 then if self.goal>.25 then r,g,b=.67,.17,.12 else r,g,b=.91,.24,.13 end end;vitalLight(self,GetTime(),r,g,b)
 end
 local function bossFrame(dt)
  placeBoss()
@@ -1409,7 +1458,7 @@ local function scanLocalBoss()
  if not TheWorld.ismastersim and w.source=='remote' and w.got and GetTime()-(w.last or 0)<3 then return end
  local v=localBoss()
  if v then
-  local e=v.e;w.localAt=GetTime()
+  local e=v.e;w.localAt=GetTime();w.themeEntity=e
   w:recv(string.format('%s|%.3f|%.3f|%d',e.prefab or 'boss',v.a,v.b,e.GUID or 1),'local')
  elseif TheWorld.ismastersim then
   w:recv('none','local');w.localAt=nil
@@ -1631,6 +1680,7 @@ elseif k=='mobhp' then
   if o.style==style and o.mode==mode then return end
   local changed=o.style~=style;o.style=style;o.mode=mode
   if changed then
+   o.epicBuild=nil
    o.width=o.boss and 128 or 88;o.barheight=style==1 and (o.boss and 10 or 7) or style==3 and 6 or style==7 and 9 or 7
    shapeBar(o);o.drawnV=nil;o.drawnTail=nil;o.lightR=nil;o.color=nil;o.last=nil
    local rail=style~=6 and style~=8
@@ -1721,7 +1771,7 @@ elseif k=='mobhp' then
   if o.visible~=v then o.visible=v;if v then o.w:Show() else o.w:Hide() end end
  end
  local function release(id,o)
-  visibility(o,false);bars[id]=nil;o.e=nil;o.cur=nil;o.max=nil;o.v=nil;o.tail=nil;o.goal=nil;o.last=nil;o.mode=nil;o.color=nil;o.sx=nil;o.sy=nil;o.drawnV=nil;o.drawnTail=nil;o.birth=nil;o.flashAt=nil;o.heal=nil;o.lightR=nil;o.lightG=nil;o.lightB=nil;o.lightA=nil;o.lightF=nil;o.lightHeal=nil
+  visibility(o,false);bars[id]=nil;o.e=nil;o.cur=nil;o.max=nil;o.v=nil;o.tail=nil;o.goal=nil;o.last=nil;o.mode=nil;o.color=nil;o.sx=nil;o.sy=nil;o.drawnV=nil;o.drawnTail=nil;o.birth=nil;o.flashAt=nil;o.heal=nil;o.lightR=nil;o.lightG=nil;o.lightB=nil;o.lightA=nil;o.lightF=nil;o.lightHeal=nil;o.lastActual=nil;o.lastMax=nil;o.damageAt=nil;o.actualTarget=nil;o.epicBuild=nil
   if #pool<18 then pool[#pool+1]=o else kill(o.w) end
  end
  local function scanTargets()
@@ -1748,6 +1798,28 @@ elseif k=='mobhp' then
    else o.cur,o.max=v.a,v.b end
   end
  end
+ local function safeTarget(t)
+  if type(t)~='table' or type(t.IsValid)~='function' then return nil end
+  local ok,yes=pcall(t.IsValid,t);return ok and yes and t or nil
+ end
+ local function targetCall(obj,method)
+  if obj and type(obj[method])=='function' then local ok,t=pcall(obj[method],obj);if ok then return safeTarget(t) end end
+ end
+ local function actualCombat(e)
+  local c=e.components and e.components.combat
+  local t=safeTarget(c and c.target)
+  if t then return t end
+  return targetCall(e.replica and e.replica.combat,'GetTarget')
+ end
+ local function actorTargets()
+  local ctrl=p.components and p.components.playercontroller
+  local combat=actualCombat(p) or targetCall(ctrl,'GetCombatTarget')
+  -- Existing controller selection, not GetAttackTarget()'s proximity/attack candidate search.
+  local selected=combat or targetCall(ctrl,'GetControllerTarget')
+  return combat,selected
+ end
+ local hpVisibility,lastVisibility=1,nil
+ local playerCombat,selectedTarget=nil,nil
  local function updateFrame(dt)
   if ThePlayer~=p or not p:IsValid() or Q.mobhpRoot~=root then if root.StopUpdating then root:StopUpdating() end;return end
   local now=GetTime();dt=math.min(.1,math.max(0,tonumber(dt) or .016))
@@ -1757,6 +1829,11 @@ elseif k=='mobhp' then
   local sample=now-lastSample>=.05;if sample then lastSample=now end
   local mode=tonumber(rawget(_G,'MQ18_HP_MODE')) or 1
   local style=hpStyle(false)
+  hpVisibility=tonumber(rawget(_G,'MQ18_HP_VISIBILITY')) or 1
+  if hpVisibility<1 or hpVisibility>3 or hpVisibility%1~=0 then hpVisibility=1 end
+  local changedVisibility=hpVisibility~=lastVisibility;lastVisibility=hpVisibility
+  local sampleTarget=sample or changedVisibility
+  if hpVisibility~=1 and sampleTarget then playerCombat,selectedTarget=actorTargets() end
   local duplicate;local bw=Q.boss
   if bw and bw.id and bw.prefab and bw.actualMax and now-(bw.last or 0)<=7 then
    local match,count=nil,0
@@ -1787,6 +1864,10 @@ elseif k=='mobhp' then
     if not o.cur or o.cur<=0 or not o.max or o.max<=0 then visibility(o,false)
     else
      local goal=math.max(0,math.min(1,o.cur/o.max))
+     if o.lastActual and o.lastMax==o.max and o.cur<o.lastActual then o.damageAt=now end
+     o.lastActual,o.lastMax=o.cur,o.max
+     if hpVisibility==2 and sampleTarget then o.actualTarget=actualCombat(e) end
+     local eligible=hpVisibility==1 or hpVisibility==2 and (playerCombat==e or o.actualTarget~=nil or o.damageAt and now-o.damageAt<=4) or hpVisibility==3 and selectedTarget==e
      if not o.v then o.v=goal;o.tail=goal;o.goal=goal;o.hold=0 end
      if goal<o.goal then o.tail=math.max(o.tail,o.v,o.goal);o.hold=now+.21;o.flashAt=now;o.heal=false
      elseif goal>o.goal then o.tail=o.v;o.hold=now;o.flashAt=now;o.heal=true end
@@ -1794,14 +1875,15 @@ elseif k=='mobhp' then
      if o.heal then o.tail=o.v elseif now>=o.hold then o.tail=o.tail+(goal-o.tail)*a2 end
      if math.abs(o.v-goal)<.0005 then o.v=goal end
      o.tail=math.max(o.v,o.tail);if math.abs(o.tail-goal)<.0005 then o.tail=goal end
-     local x,y,z=e.Transform:GetWorldPosition();local ok,sx,sy=pcall(TheSim.GetScreenPos,TheSim,x,y+o.height,z)
+     local ok,sx,sy=false,nil,nil
+     if eligible then local x,y,z=e.Transform:GetWorldPosition();ok,sx,sy=pcall(TheSim.GetScreenPos,TheSim,x,y+o.height,z) end
      if ok and finite(sx) and finite(sy) and sx>=0 and sx<=sw and sy>=0 and sy<=sh then
       local px,py=(sx-sw/2)/scale,(sy-sh/2)/scale
       -- A stationary target needs no redundant widget transform.
       if o.sx~=px or o.sy~=py then o.sx,o.sy=px,py;o.w:SetPosition(px,py,0) end
       worldLayout(o,style,mode)
       local width,height=o.width,o.barheight
-      if style==6 then heartsPaint(o,o.v,o.tail) elseif style~=8 then
+      if style==6 then heartsPaint(o,goal,o.tail) elseif style~=8 then
       if not o.drawnV or math.abs(o.drawnV-o.v)*width>=.10 or (o.v==goal and o.drawnV~=o.v) then
        o.drawnV=o.v;rect(o.fill,width*o.v,height,-width/2+width*o.v/2,0)
        rect(o.shine,width*o.v,math.max(1,height*.20),-width/2+width*o.v/2,height*.30)
@@ -1811,14 +1893,15 @@ elseif k=='mobhp' then
       if o.color~=col then o.color=col
        if style==1 then if col==2 then o.edge:SetTint(.98,.42,.23,.95);o.label:SetColour(1,.83,.62,1) else o.edge:SetTint(o.player and .47 or .78,o.player and .68 or .56,o.player and .72 or .29,.92);o.label:SetColour(1,.95,.81,1) end end
       end
-      local r,g,b=styleColor(style,e.prefab,o.player,goal<=.25);if style==1 and o.boss and goal>.25 then r,g,b=.67,.17,.12 end
+      if style==7 and (sample or o.epicBuild==nil) then o.epicBuild=actualBuild(e) or false end
+      local r,g,b=styleColor(style,e.prefab,o.player,goal<=.25,goal,o.epicBuild or nil);if style==1 and o.boss and goal>.25 then r,g,b=.67,.17,.12 end
       vitalLight(o,now,r,g,b)
       end
       if mode~=3 or style==8 then
        local str=mode==2 and (math.floor(goal*100+.5)..'%') or (hpnum(o.cur)..'/'..hpnum(o.max))
        if o.last~=str then o.last=str;o.label:SetString(str);o.labelShadow:SetString(str) end
       end
-      visibility(o,id~=duplicate or style==6 and hpStyle(true)==7)
+      visibility(o,not not (eligible and (id~=duplicate or style==6 and hpStyle(true)==7)))
      else visibility(o,false) end
     end
    end
@@ -2506,6 +2589,7 @@ local function launch()
  TheSim:GetPersistentString("mq18_heal_profile",function(ok,value) local m=tonumber(value);if ok and m and m>=1 and m<=3 then rawset(_G,"MQ18_HEAL_PROFILE",m) end end)
 TheSim:GetPersistentString("mq18_hp_style",function(ok,value) local m=tonumber(value);if ok and m and m%1==0 and m>=1 and m<=8 then rawset(_G,"MQ18_HP_STYLE",m) end end)
 TheSim:GetPersistentString("mq18_boss_hp_style",function(ok,value) local m=tonumber(value);if ok and m and m%1==0 and m>=1 and m<=8 then rawset(_G,"MQ18_BOSS_HP_STYLE",m) end end)
+TheSim:GetPersistentString("mq18_hp_visibility",function(ok,value) local m=tonumber(value);if ok and m and m%1==0 and m>=1 and m<=3 then rawset(_G,"MQ18_HP_VISIBILITY",m) end end)
 TheSim:GetPersistentString("mq18_hp_mode",function(ok,value) local m=tonumber(value);if ok and m and m>=1 and m<=3 then rawset(_G,"MQ18_HP_MODE",m) end end)
 local presentation_ok,presentation_error=pcall(installPresentation,ThePlayer)
 if not presentation_ok then Networking_SystemMessage("Toolkit visual setup: "..tostring(presentation_error)) end
