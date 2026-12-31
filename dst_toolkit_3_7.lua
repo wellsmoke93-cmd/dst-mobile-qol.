@@ -1211,18 +1211,27 @@ local function heartsLayout(o,parent,count,gap,size,y)
   o.hearts={}
   for i=1,count do
    local h={parts={}}
-   -- The five native square strips make a heart without depending on missing mobile Unicode glyphs or an atlas.
-   for j=1,5 do h.parts[j]=vitalPiece(parent,.19,.24,.13,1) end
+   -- Three proven native square pieces on engines with widget rotation; a
+   -- five-strip pixel-heart fallback on stripped ports. No font glyph dependency.
+   h.parts[1]=vitalPiece(parent,.19,.24,.13,1)
+   h.rotated=type(h.parts[1].SetRotation)=='function'
+   for j=2,h.rotated and 3 or 5 do h.parts[j]=vitalPiece(parent,.19,.24,.13,1) end
    o.hearts[i]=h
   end
  end
  for i,h in ipairs(o.hearts) do
   local x=(i-(count+1)/2)*gap;local u=size/10
-  vitalRect(h.parts[1],3.7*u,2.4*u,x-2.55*u,y+2.7*u)
-  vitalRect(h.parts[2],3.7*u,2.4*u,x+2.55*u,y+2.7*u)
-  vitalRect(h.parts[3],10*u,3.8*u,x,y+.55*u)
-  vitalRect(h.parts[4],6.9*u,2.3*u,x,y-2.2*u)
-  vitalRect(h.parts[5],3.3*u,2.1*u,x,y-4.1*u)
+  if h.rotated then
+   vitalDiamond(h.parts[1],6.9*u,x,y-1.3*u)
+   vitalRect(h.parts[2],4.6*u,4.6*u,x-2.45*u,y+2.25*u)
+   vitalRect(h.parts[3],4.6*u,4.6*u,x+2.45*u,y+2.25*u)
+  else
+   vitalRect(h.parts[1],3.7*u,2.4*u,x-2.55*u,y+2.7*u)
+   vitalRect(h.parts[2],3.7*u,2.4*u,x+2.55*u,y+2.7*u)
+   vitalRect(h.parts[3],10*u,3.8*u,x,y+.55*u)
+   vitalRect(h.parts[4],6.9*u,2.3*u,x,y-2.2*u)
+   vitalRect(h.parts[5],3.3*u,2.1*u,x,y-4.1*u)
+  end
  end
  setHeartVisible(o,true)
 end
@@ -1633,6 +1642,10 @@ elseif k=='mobhp' then
    elseif style==3 then o.bg:SetTint(.04,.04,.027,.90)
    elseif style==4 or style==5 then
     o.rim:SetTint(.075,.052,.025,1);o.left:SetTint(style==4 and .07 or .88,style==4 and .05 or .80,style==4 and .035 or .59,1);o.right:SetTint(style==4 and .07 or .88,style==4 and .05 or .80,style==4 and .035 or .59,1)
+    if type(o.left.SetRotation)=='function' and type(o.right.SetRotation)=='function' then
+     rect(o.left,4,o.barheight+4,-o.width/2-2,0);rect(o.right,4,o.barheight+4,o.width/2+2,0)
+     o.left:SetRotation(style==4 and -45 or -28);o.right:SetRotation(style==4 and 45 or 28)
+    end
    elseif style==7 then o.rim:SetTint(.61,.43,.22,1);o.left:SetTint(.80,.61,.32,1);o.right:SetTint(.80,.61,.32,1) end
    if style==6 then heartsLayout(o,o.w,5,o.boss and 21 or 15,o.boss and 16 or 12,0) end
    local y=style==8 and 1 or style==6 and 14 or o.barheight/2+11
