@@ -1,0 +1,775 @@
+-- DST Toolkit 4.4 / native module
+-- Smart Warehouse. Native local inventory operations only.
+-- Storage data is observed from OPEN containers; never guesses closed chest contents.
+local STORAGE={treasurechest=true,dragonflychest=true,icebox=true,saltbox=true}
+local SPECIAL={icebox=true,saltbox=true}
+local KNOWN={}
+local function group(cat,names) for n in names:gmatch("%S+") do KNOWN[n]=cat end end
+group("gems","redgem bluegem purplegem greengem orangegem yellowgem opalpreciousgem")
+group("gold","goldnugget")
+group("stone","rocks flint nitre marble cutstone lunarplant_husk moonglass moonrocknugget moonrockcrater")
+group("wood","log boards driftwood_log livinglog charcoal twigs cutgrass rope cutreeds papyrus pinecone acorn twiggy_nut rock_avocado_fruit_sprout")
+group("parts","gears transistor electricaldoodad gears_damaged silk spidergland houndstooth stinger pigskin manrabbit_tail nightmarefuel frazzled_foam purebrilliance voidcloth dreadstone fossil_piece thulecite thulecite_pieces slurtle_shellpieces tentaclespots walrus_tusk beefalowool beardhair phlegm glommerfuel waxpaper beeswax honeycomb moonbutterflywings mosquito_sack boneshard")
+group("farm","seeds poop guano fertilizer compost compostwrap spoiled_food growth_formula growth_formula_oversized fruitflyfruit")
+group("rare","deerclops_eyeball dragon_scales bearger_fur goose_feather minotaurhorn shroom_skin royal_jelly shadowheart atrium_key malbatross_feather cookiecutter_shell")
+group("food","meat smallmeat monstermeat fish fishmeat fishmeat_small berries berries_juicy carrot potato tomato pumpkin corn honey ice bird_egg tallbirdegg butter dragonfruit")
+group("fuel","lightbulb fireflies slurtleslime")
+local RESERVE={log=5,twigs=5,cutgrass=5,flint=4,rocks=4}
+local function isvalid(e) return e and (not e.IsValid or e:IsValid()) end
+local function tag(e,t) return e and e.HasTag and e:HasTag(t) end
+local function stack(e)
+ local s=e and e.replica and e.replica.stackable
+ return s and s:StackSize() or 1
+end
+local function category(e,recipes)
+ local n=type(e)=="string" and e or e.prefab
+ if KNOWN[n] then return KNOWN[n] end
+ if n:find("_seed$") or n:find("_seeds$") then return "farm" end
+ if type(e)~="string" then
+  if e.replica and e.replica.equippable then return "personal" end
+  if tag(e,"edible") or tag(e,"preparedfood") or tag(e,"food") then return "food" end
+ end
+ return recipes[n] and "parts" or "unknown"
+end
+local function craftparts()
+ local r={}
+ for _,recipe in pairs(rawget(_G,"AllRecipes") or {}) do
+  for _,i in pairs(recipe.ingredients or {}) do
+   if i.type and type(i.type)=="string" then r[i.type]=true end
+  end
+ end
+ return r
+end
+local function items(c)
+ local out={}
+ if c then for slot,e in pairs(c:GetItems() or {}) do if type(slot)=="number" and isvalid(e) and e.prefab then out[#out+1]={c=c,slot=slot,e=e,n=e.prefab,count=stack(e)} end end end
+ table.sort(out,function(a,b) return a.slot<b.slot end)
+ return out
+end
+local function totals(c,n)
+ local total=0;for _,r in ipairs(items(c)) do if r.n==n then total=total+r.count end end;return total
+end
+local function busy(c)
+ return c and ((c.IsBusy and c:IsBusy()) or (c.classified and c.classified.IsBusy and c.classified:IsBusy()))
+end
+local function locked(e)
+ local i=e.replica and e.replica.inventoryitem
+ return not i or (i.IsLockedInSlot and i:IsLockedInSlot()) or tag(e,"irreplaceable") or tag(e,"cursed")
+end
+local function capacity(c,e)
+ if not c or busy(c) or (c.IsReadOnlyContainer and c:IsReadOnlyContainer()) then return 0 end
+ if not c:CanTakeItemInSlot(e) then return 0 end
+ local room=0;local s=e.replica and e.replica.stackable
+ local size=s and ((s.OriginalMaxSize and s:OriginalMaxSize()) or s:MaxSize()) or 1
+ local allow=not c.AcceptsStacks or c:AcceptsStacks()
+ if not allow and stack(e)>1 then return 0 end
+ for k=1,c:GetNumSlots() do
+  local old=c:GetItemInSlot(k)
+  if c:CanTakeItemInSlot(e,k) then
+   if not old then room=room+(allow and size or 1)
+   elseif s and allow and old.prefab==e.prefab and old.skinname==e.skinname and old.replica and old.replica.stackable then
+    room=room+math.max(0,old.replica.stackable:MaxSize()-stack(old))
+   end
+  end
+ end
+ return room
+end
+local function packcapacity(i,e)
+ local bag=i.GetOverflowContainer and i:GetOverflowContainer()
+ return capacity(i,e)+capacity(bag,e)
+end
+local function refresh(rec,c,recipes)
+ rec.counts={};rec.cats={};rec.slots={};rec.free=c:GetNumSlots();rec.capacity=rec.free
+ for _,r in ipairs(items(c)) do
+  local cat=category(r.e,recipes)
+  rec.counts[r.n]=(rec.counts[r.n] or 0)+r.count
+  rec.cats[cat]=(rec.cats[cat] or 0)+1
+  rec.slots[r.slot]={n=r.n,num=r.count,cat=cat,max=r.e.replica.stackable and r.e.replica.stackable:MaxSize() or 1}
+  -- Preserve the actual inventory image/skin from this opened container.
+  local ii=r.e.replica.inventoryitem
+  if ii and ii.GetAtlas and ii.GetImage then
+   local ok,a,t=pcall(function()return ii:GetAtlas(),ii:GetImage()end)
+   if ok and type(a)=="string" and type(t)=="string" then rec.slots[r.slot].atlas=a;rec.slots[r.slot].image=t end
+  end
+  rec.free=rec.free-1
+ end
+ rec.seen=true;rec.updated=GetTime()
+end
+-- Read-only catalogue, inspired by Chest Memory and Ground Chest. Counts
+-- come only from snapshots of containers opened by this player.
+local function fold(s)
+ local ru="АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ";local lo="абвгдеёжзийклмнопрстуфхцчшщъыьэюя"
+ local map={};for i=1,#ru,2 do map[ru:sub(i,i+1)]=lo:sub(i,i+1) end
+ return (tostring(s or ""):lower():gsub("[\192-\223][\128-\191]",function(c)return map[c] or c end))
+end
+local function matches(n,name,query)
+ local q=fold(query);return q=="" or fold(n):find(q,1,true)~=nil or fold(name):find(q,1,true)~=nil
+end
+local function catalogue(records,recipes,filter,dist,query)
+ local by={}
+ local function groupname(cat)
+  if cat=="food" then return 2 end
+  if cat=="personal" or cat=="unknown" then return 4 end
+  if cat=="farm" then return 3 end
+  return 1
+ end
+ for _,rec in ipairs(records or {}) do
+  if rec.seen and rec.e and isvalid(rec.e) then
+   local cats={}
+   for _,slot in pairs(rec.slots or {}) do cats[slot.n]=slot.cat end
+   for n,count in pairs(rec.counts or {}) do
+    if type(count)=="number" and count>0 then
+     local cat=cats[n] or category(n,recipes)
+     if not filter or filter==0 or groupname(cat)==filter then
+      local item=by[n] or {n=n,count=0,chests=0,dist=math.huge};by[n]=item
+      item.count=item.count+count;item.chests=item.chests+1
+      local d=dist(rec.e)
+      if d<item.dist then
+       item.dist=d;item.rec=rec;item.last=rec.updated
+       for _,slot in pairs(rec.slots or {}) do if slot.n==n then item.atlas=slot.atlas;item.image=slot.image;break end end
+      end
+     end
+    end
+   end
+  end
+ end
+ local rows={}
+ local names=rawget(_G,"STRINGS");names=names and names.NAMES or {}
+ for n,item in pairs(by) do item.name=names[n:upper()] or n;if matches(n,item.name,query) then rows[#rows+1]=item end end
+ table.sort(rows,function(a,b) if a.name==b.name then return a.n<b.n end;return a.name<b.name end)
+ return rows
+end
+local function estroom(rec,n,count,max)
+ local v=(rec.free or 0)*(max or 1)
+ for _,s in pairs(rec.slots or {}) do
+  if s.n==n then v=v+math.max(0,s.max-s.num) end
+ end
+ return v>=(count or 1)
+end
+local function score(rec,n,cat,count,max)
+ if not rec.seen or not estroom(rec,n,count,max) then return -1 end
+ if SPECIAL[rec.prefab] and cat~="food" then return -1 end
+ if (rec.counts[n] or 0)>0 then return 10000+(rec.counts[n] or 0) end
+ local all=0;for _,v in pairs(rec.cats) do all=all+v end
+ local same=rec.cats[cat] or 0
+ if same>0 and same*2>=all then return 1000+same*10 end
+ if (cat=="gold" and rec.cats.gems or cat=="gems" and rec.cats.gold) and all<=3 then return 10 end
+ if all==0 then return 500 end
+ return -1
+end
+local function homes(records)
+ local volume={};local options={};local cats={}
+ for _,r in ipairs(records) do for cat,n in pairs(r.cats or {}) do
+  if cat~="unknown" and cat~="personal" then volume[cat]=(volume[cat] or 0)+n;options[cat]=(options[cat] or 0)+1 end
+ end end
+ for c in pairs(volume) do cats[#cats+1]=c end
+ table.sort(cats,function(a,b) if options[a]~=options[b] then return options[a]<options[b] end;if volume[a]==volume[b] then return a<b end;return volume[a]>volume[b] end)
+ local used,home={},{}
+ for _,cat in ipairs(cats) do
+  local best,s
+  for _,r in ipairs(records) do if not used[r] and (not SPECIAL[r.prefab] or cat=="food") then
+   local n=(r.cats[cat] or 0)*100+((r.free or 0)*3)
+   -- Do not choose an ordinary chest over available refrigerated storage.
+   if cat=="food" and SPECIAL[r.prefab] then n=n+100000 end
+   if not s or n>s then best,s=r,n end
+  end end
+  if best then used[best]=true;home[cat]=best end
+ end
+ if not home.gold then home.gold=home.gems end
+ if not home.gems then home.gems=home.gold end
+ return home
+end
+local function ispersonal(r,recipes)
+ local cat=category(r.e,recipes)
+ if cat=="personal" or cat=="unknown" or cat=="food" or locked(r.e) then return true end
+ if r.e.replica.equippable or tag(r.e,"healer") or tag(r.e,"light") then return true end
+ return false
+end
+local function defaultbutton(parent,B,w,h)
+ local f=rawget(_G,"TK_MAKE_BUTTON");if f then local b=f(parent,w,h,"row");local fix=rawget(_G,"TK_FIX_BUTTON");if fix then fix(b,w,h) end;return b end
+ local b=parent:AddChild(B("images/global.xml","square.tex","square.tex","square.tex"))
+ local fix=rawget(_G,"TK_FIX_BUTTON");if fix then return fix(b,w,h) end
+ b.scale_on_focus=false;b.move_on_click=false
+ if b.ForceImageSize then b:ForceImageSize(w,h) else b.image:ScaleToSize(w,h) end;return b
+end
+local function worldkey()
+ local net=rawget(_G,"TheNet")
+ local session=net and net.GetSessionIdentifier and net:GetSessionIdentifier() or nil
+ local w=rawget(_G,"TheWorld")
+ if not session or session=="" then return nil end
+ return tostring(session)..":"..(w and tag(w,"cave") and "cave" or "surface")
+end
+
+local function module(on)
+ local p=assert(ThePlayer,"Войди в мир")
+ local old=p._tkWarehouse
+ if old then
+  old.active=false
+  if old.task then old.task:Cancel() end
+  if old.catalogScreen and TheFrontEnd:GetActiveScreen()==old.catalogScreen then TheFrontEnd:PopScreen() end
+  if old.root and old.root.inst and old.root.inst:IsValid() then old.root:Kill() end
+ end
+ p._tkWarehouse=nil;p._mq4warehouse=nil
+ if not on then return end
+ local key=worldkey()
+ local cache=rawget(_G,"TK_WAREHOUSE_CACHE23") or {};rawset(_G,"TK_WAREHOUSE_CACHE23",cache)
+ local memory=key and (cache[key] or {}) or {};if key then cache[key]=memory end
+ local S={active=false,mode=nil,records={},memory=memory,moved=0,staged={},recipes=craftparts()}
+ p._tkWarehouse=S
+ local W=require("widgets/widget");local T=require("widgets/text");local B=require("widgets/imagebutton")
+ local root=p.HUD:AddChild(W("WarehouseAnchor"));S.root=root
+ root:SetHAnchor(ANCHOR_RIGHT);root:SetVAnchor(ANCHOR_TOP);root:SetPosition(0,0,0)
+ local w=root:AddChild(W("WarehouseQuick"));w:SetPosition(-185,-170,0);w.MW_bs=1;w._mq4present=true
+ p._mq4warehouse=w
+ local mark=rawget(_G,"TK_HUD_MARK");if mark then mark(w) end
+ local anchor=rawget(_G,"TK_HUD_ANCHOR");if anchor then anchor(root) end
+ local function label(parent,x,y,s,wid,h)
+  local t=parent:AddChild(T(CHATFONT or UIFONT or NUMBERFONT,h or 19,s));t:SetPosition(x,y,0);t:SetColour(.97,.91,.77,1);t:SetClickable(false)
+  if t.SetRegionSize then t:SetRegionSize(wid or 345,(h or 19)+7);t:SetHAlign(ANCHOR_MIDDLE) end
+  return t
+ end
+ -- One inventory-slot launcher at the HUD edge; the management interface
+ -- itself is an independent terminal screen. No large persistent menu.
+ local I=require("widgets/image")
+ local tint=rawget(_G,"TK_HUD_TINT");local col=rawget(_G,"TK_BUTTON_COLOUR")
+ local btnOpen=defaultbutton(w,B,74,74);btnOpen:SetPosition(0,0,0)
+ local draw=rawget(_G,"TK_DRAW_IMAGE");if draw then draw(btnOpen,"images/hud.xml","inv_slot.tex",0,0,74,74) end
+ local bind=rawget(_G,"MQ4_ICON_BIND");if bind then bind(btnOpen,"treasurechest",0,4,50,"Склад") end
+ local head=label(w,0,-50,"Склад",190,20)
+ local status=label(w,0,-73,"Открыть",230,17)
+ local stopQuick=defaultbutton(w,B,65,43);stopQuick:SetPosition(-75,0,0);label(stopQuick,0,0,"Стоп",60,20);stopQuick:Hide()
+ local function show(s)
+  if S.status~=s then
+   S.status=s;status:SetString(s)
+   if s:find("Стоп",1,true) or s:find("Ошибка",1,true) or s:find("не подтверждён",1,true) then status:SetColour(1,.53,.42,1)
+   elseif s:find("Пауза",1,true) or s:find("Открой",1,true) or s:find("К сундуку",1,true) then status:SetColour(1,.78,.42,1)
+   else status:SetColour(.97,.91,.77,1) end
+  end
+ end
+ local signature
+ local function drawstate()
+  local title=S.mode=="scan" and "Обход" or S.mode=="unload" and "Сложено "..S.moved or S.mode=="sort" and "Сортировка" or "Склад"
+  if S.pending then title="Жду перенос" end
+  local sig=title..":"..tostring(S.active~=false)..":"..tostring(S.pending~=nil)
+  if sig==signature then return end;signature=sig
+  head:SetString(title)
+  if S.active or S.pending then stopQuick:Show() else stopQuick:Hide() end
+ end
+ local function inv() return p.replica.inventory end
+ local function hud()
+  return ThePlayer==p and TheWorld~=nil and p.HUD and TheFrontEnd:GetActiveScreen()==p.HUD and not rawget(_G,"MW_BP_SCREEN")
+ end
+ local function stop(msg)
+  S.active=false;S.mode=nil;S.target=nil;S.scanqueue=nil;S.lookup=nil;S.nextopen=0;S.ready=nil;S.confirm=nil
+  if S.pending then S.stoppedmsg=msg or "Остановлено" end
+  local staged=0;for _,v in pairs(S.staged) do staged=staged+v end
+  show((msg or "Остановлено")..(staged>0 and " • часть в сумке" or ""))
+ end
+ local function available(e)
+  return isvalid(e) and STORAGE[e.prefab] and not tag(e,"burnt") and not tag(e,"burning") and not tag(e,"INLIMBO") and e.replica and e.replica.container
+ end
+ local function opened(rec)
+  local c=available(rec.e) and rec.e.replica.container
+  return c and c:IsOpenedBy(p) and c
+ end
+ local function poskey(e)
+  local x,_,z=e.Transform:GetWorldPosition()
+  return e.prefab..":"..string.format("%.2f:%.2f",x,z),x,z
+ end
+ local function snapshot()
+  local seen={};local found={}
+  for _,e in ipairs(TheSim:FindEntities(S.x,0,S.z,28,nil,{"INLIMBO","burnt","burning","NOCLICK"})) do
+   if available(e) then
+    local id,x,z=poskey(e);local rec=memory[id] or {id=id,x=x,z=z,prefab=e.prefab}
+    if rec.e and rec.e~=e then rec.seen=nil;rec.counts=nil;rec.cats=nil;rec.slots=nil end
+    memory[id]=rec;rec.e=e
+    if not seen[id] then
+     seen[id]=true;found[#found+1]=rec
+     local c=opened(rec);if c and not busy(c) then refresh(rec,c,S.recipes) end
+    end
+   end
+  end
+  table.sort(found,function(a,b) return a.id<b.id end)
+  S.records=found;return found
+ end
+ local function near(rec)
+  return p:GetDistanceSqToInst(rec.e)<=6.25
+ end
+ local function direction(rec)
+  local x,y,z=p.Transform:GetWorldPosition();local dx,dz=rec.x-x,rec.z-z
+  local d=math.sqrt(dx*dx+dz*dz);local way=""
+  if TheSim.GetScreenPos then
+   local a,b=TheSim:GetScreenPos(x,y,z);local c,e=TheSim:GetScreenPos(rec.x,y,rec.z)
+   if a and b and c and e then
+    if math.abs(c-a)>=math.abs(e-b) then way=c>a and " вправо" or " влево" else way=e>b and " вверх" or " вниз" end
+   end
+  end
+  return "К сундуку"..way.." "..string.format("%.1f",d/4).." т."
+ end
+ local function getCatalogue(filter,query,records)
+  return catalogue(records or S.records,S.recipes,filter,function(e) return p:GetDistanceSqToInst(e) end,query)
+ end
+ S.getCatalogue=getCatalogue
+ local function openCatalogue()
+  if not hud() or S.active or S.pending then show("Сначала останови склад");return end
+  local x,_,z=p.Transform:GetWorldPosition();S.x,S.z=x,z;snapshot();drawstate()
+  local Screen=require("widgets/screen");local make=rawget(_G,"TK_MAKE_BUTTON");local frame=rawget(_G,"TK_DRAW_FRAME")
+  local names=rawget(_G,"STRINGS");names=names and names.NAMES or {}
+  local function name(n)return names[n:upper()] or n end
+  local function image(parent,atlas,texture,x,y,a,b,r,g,bl,alpha)
+   local q=parent:AddChild(I(atlas,texture));q:SetPosition(x,y,0);q:ScaleToSize(a,b);q:SetTint(r or 1,g or 1,bl or 1,alpha or 1);q:SetClickable(false);return q
+  end
+  local function button(parent,x,y,a,b,title,fn,kind)
+   local q=make and make(parent,a,b,kind or "row") or defaultbutton(parent,B,a,b)
+   q:SetPosition(x,y,0);local t=label(q,0,0,title,a-8,26)
+   if kind=="gold" then t:SetColour(.15,.09,.04,1) end
+   q:SetOnClick(fn);return q,t
+  end
+  local function icon(parent,x,y,size)
+   local actual=parent:AddChild(I());actual:SetPosition(x,y,0);actual:SetClickable(false);actual:Hide()
+   local fallback=bind and bind(parent,nil,x,y,size)
+   return function(item)
+    actual:Hide();if fallback then fallback(nil) end
+    if not item then return end
+    if item.atlas and item.image and actual.SetTexture then
+     local ok=pcall(function()
+      if TheSim.AtlasContains and not TheSim:AtlasContains(item.atlas,item.image) then error("atlas") end
+      actual:SetTexture(item.atlas,item.image);actual:ScaleToSize(size,size);actual:Show()
+     end)
+     if ok then return end
+    end
+    if fallback then fallback(item.n) end
+   end
+  end
+  local has=rawget(_G,"TK_HAS_ASSET");local atlas=rawget(_G,"CRAFTING_ATLAS") or "images/crafting_menu.xml"
+  local function slot(parent,x,y,a,b,kind,fn)
+   local aa,tt,ff="images/hud.xml","inv_slot.tex","inv_slot.tex"
+   if kind=="filter" and has and has(atlas,"filterslot_frame.tex") then aa,tt,ff=atlas,"filterslot_frame.tex",has(atlas,"filterslot_frame_highlight.tex") and "filterslot_frame_highlight.tex" or "filterslot_frame.tex" end
+   local q=B(aa,tt,ff,tt);parent:AddChild(q)
+   local fix=rawget(_G,"TK_FIX_BUTTON");if fix then fix(q,a,b) else q.scale_on_focus=false;q.move_on_click=false;if q.ForceImageSize then q:ForceImageSize(a,b) else q.image:ScaleToSize(a,b) end end
+   q:SetPosition(x,y,0);q:SetClickable(true);q:SetOnClick(fn);return q
+  end
+  local sc=Class(Screen,function(self)
+   Screen._ctor(self,"ToolkitStorageTerminal44")
+   self.filter=0;self.query="";self.page=1;self.chestPage=1;self.chestRows={};self.tiles={};self.tabs={};self.selected=nil;self.itemSelected=nil;self.sortConfirm=false
+   local board=self:AddChild(W("StorageTerminal"));board:SetHAnchor(ANCHOR_MIDDLE);board:SetVAnchor(ANCHOR_MIDDLE);board:SetScaleMode(SCALEMODE_PROPORTIONAL)
+   if frame then frame(board,920,560) else image(board,"images/global.xml","square.tex",0,0,920,560,.10,.065,.035,1) end
+   -- Vanilla container-slot strip + shared inventory grid. No uniform list cards.
+   label(board,-280,245,"Хранилище",322,36)
+   self.meta=label(board,76,246,"",325,24);self.meta:SetColour(1,.86,.61,1)
+   button(board,385,245,126,49,"Закрыть",function()self:Close()end,"gold")
+   self.all=slot(board,-371,181,91,76,"filter",function()self.selected=nil;self.itemSelected=nil;self.page=1;self:Refresh()end)
+   local iAll=icon(self.all,0,0,54);iAll({n="backpack"})
+   self.allLabel=label(board,-371,132,"Все",100,23)
+   for i=1,5 do
+    local ix=i;local x=-250+(i-1)*121
+    local q=slot(board,x,181,94,76,"filter",function()local rec=self.chestRows[ix].rec;if rec then self.selected=rec;self.itemSelected=nil;self.page=1;self:Refresh() end end)
+    local detail=label(board,x,132,"",116,22);detail:SetColour(1,.87,.61,1)
+    local title=label(q,0,-27,"",82,15)
+    local ic=icon(q,0,7,52)
+    self.chestRows[i]={b=q,title=title,detail=detail,icon=ic}
+   end
+   button(board,329,181,59,48,"<",function()self.chestPage=self.chestPage-1;self:Refresh()end,"gold")
+   button(board,402,181,59,48,">",function()self.chestPage=self.chestPage+1;self:Refresh()end,"gold")
+   self.chestP=label(board,365,132,"",104,22)
+   -- Native textbox as used by Ground Chest. All filters work without keyboard.
+   local ok,templates=pcall(require,"widgets/redux/templates")
+   if ok and templates and templates.StandardSingleLineTextEntry then
+    local good,entry=pcall(templates.StandardSingleLineTextEntry,nil,330,42,nil,nil,"Поиск предмета")
+    if good and entry and entry.textbox then
+     board:AddChild(entry);entry:SetPosition(-35,91,0)
+     local box=entry.textbox;self.searchbox=box
+     if box.SetTextLengthLimit then box:SetTextLengthLimit(48) end
+     if box.SetForceEdit then box:SetForceEdit(true) end
+     if box.EnableWordWrap then box:EnableWordWrap(false) end
+     if box.EnableScrollEditWindow then box:EnableScrollEditWindow(true) end
+     local prior=box.OnTextInputted
+     box.OnTextInputted=function(b,...)
+      if prior then prior(b,...) end
+      if b.GetString then self:SetQuery(b:GetString()) end
+     end
+    end
+   end
+   if not self.searchbox then self.searchHint=label(board,-35,91,"Поиск по категориям",330,24) end
+   button(board,148,91,48,42,"X",function()if self.searchbox and self.searchbox.SetString then self.searchbox:SetString("") end;self:SetQuery("") end,"row")
+   local tabs={"Все","Ресурсы","Еда","Огород","Прочее"}
+   local glyphs={"backpack","log","perogies","seeds","axe"}
+   for i,caption in ipairs(tabs) do
+    local n=i-1;local y=53-(i-1)*60
+    local q=slot(board,-397,y,55,55,"filter",function()self.filter=n;self.itemSelected=nil;self.page=1;self:Refresh()end)
+    local set=icon(q,0,0,37);set({n=glyphs[i]});self.tabs[i]=q
+    label(board,-320,y,caption,105,22)
+   end
+   -- Slots match the real chest order. No fake items or synthetic item tiles.
+   for i=1,12 do
+    local ix=i;local x=-207+((i-1)%4)*103;local y=30-math.floor((i-1)/4)*84
+    local q=slot(board,x,y,80,80,"item",function()
+     local item=self.tiles[ix].item
+     self.itemSelected=item and {n=item.n,rec=item.rec} or nil;self:Refresh()
+    end)
+    local art=icon(q,0,4,60)
+    local num=label(q,20,-26,"",50,25);num:SetColour(1,.95,.76,1)
+    -- Native inventory grids show the item icon/stack size; selected name is
+    -- rendered in the details area, instead of squeezing tiny text on each slot.
+    local caption=label(board,x,y-46,"",95,20);caption:Hide()
+    self.tiles[i]={button=q,num=num,title=caption,icon=art}
+   end
+   button(board,-194,-203,70,43,"<",function()self.page=self.page-1;self.itemSelected=nil;self:Refresh()end,"gold")
+   self.pages=label(board,-90,-203,"",112,26)
+   button(board,13,-203,70,43,">",function()self.page=self.page+1;self.itemSelected=nil;self:Refresh()end,"gold")
+   image(board,"images/global.xml","square.tex",167,-59,2,303,.69,.50,.29,.88)
+   self.detailIcon=icon(board,308,46,91)
+   self.detailName=label(board,308,-20,"Выбери предмет",267,28)
+   self.detailInfo=label(board,308,-58,"По памяти",273,23)
+   self.hint=label(board,308,-93,"Нажми на слот",262,22);self.hint:SetColour(.96,.91,.77,1)
+   self.find=button(board,308,-149,260,55,"Найти сундук",function()
+     local item=self.currentItem
+     if item and item.rec and isvalid(item.rec.e) then S.lookup={rec=item.rec,n=item.n,untiltime=GetTime()+30};show(direction(item.rec));self:Close() end
+   end,"gold")
+   self.empty=label(board,-56,-64,"",390,26)
+   self.scan=button(board,-310,-248,222,48,"Обход",function()self:Close();S.start("scan")end,"gold")
+   self.unload=button(board,-59,-248,240,48,"Разгрузить",function()self:Close();S.start("unload")end,"gold")
+   self.sort,self.sorttext=button(board,202,-248,258,48,"Сортировать",function()
+    if not self.sortConfirm then self.sortConfirm=true;self.sorttext:SetString("Подтвердить");self.hint:SetString("Сортировать всё?");return end
+    self:Close();S.start("sort")
+   end,"gold")
+   self.close=button(board,385,-248,102,48,"X",function()self:Close()end,"row")
+   self:Refresh()
+  end)
+  function sc:Close() if TheFrontEnd:GetActiveScreen()==self then TheFrontEnd:PopScreen() end end
+  function sc:OnDestroy() if S.catalogScreen==self then S.catalogScreen=nil end;if sc._base.OnDestroy then sc._base.OnDestroy(self) end end
+  function sc:OnControl(c,down) if sc._base.OnControl and sc._base.OnControl(self,c,down) then return true end;if not down and c==CONTROL_CANCEL then self:Close();return true end;return false end
+  function sc:SetQuery(q)q=tostring(q or "");if self.query==q then return end;self.query=q;self.page=1;self.itemSelected=nil;self:Refresh()end
+  function sc:Refresh()
+   local records={};for _,r in ipairs(S.records) do records[#records+1]=r end
+   table.sort(records,function(a,b)local da,db=p:GetDistanceSqToInst(a.e),p:GetDistanceSqToInst(b.e);if da==db then return a.id<b.id end;return da<db end)
+   local seen=0;for _,r in ipairs(records) do if r.seen then seen=seen+1 end end
+   self.meta:SetString(seen.." / "..#records.." осмотрено")
+   local cp=math.max(1,math.ceil(#records/5));self.chestPage=math.max(1,math.min(cp,self.chestPage));self.chestP:SetString(self.chestPage.." / "..cp)
+   local color=rawget(_G,"TK_BUTTON_COLOUR")
+   if color then color(self.all,self.selected and .72 or 1,self.selected and .65 or .86,self.selected and .50 or .46,1) end
+   for i,row in ipairs(self.chestRows) do
+    local r=records[(self.chestPage-1)*5+i];row.rec=r
+    if r then
+     row.b:Show();row.title:Hide();row.detail:Show();row.detail:SetString(r.seen and ((r.capacity or 0)-(r.free or 0)).."/"..(r.capacity or "?") or "?")
+     row.icon({n=r.prefab})
+     if color then local sel=r==self.selected;color(row.b,sel and 1 or .82,sel and .85 or .75,sel and .5 or .62,1) end
+    else row.b:Hide();row.detail:Hide() end
+   end
+   if color then for i,q in ipairs(self.tabs) do local sel=i==self.filter+1;color(q,sel and 1 or .75,sel and .86 or .68,sel and .50 or .52,1) end end
+   local rows=getCatalogue(self.filter,self.query,self.selected and {self.selected} or records)
+   -- Chest view with no filtering shows physical slot order, including empty slots.
+   if self.selected and self.selected.seen and self.filter==0 and self.query=="" then
+    rows={};local r=self.selected
+    for j=1,r.capacity or 0 do local v=r.slots and r.slots[j]
+     rows[j]=v and {n=v.n,name=name(v.n),count=v.num,rec=r,atlas=v.atlas,image=v.image} or {empty=true}
+    end
+   end
+   local pages=math.max(1,math.ceil(#rows/12));self.page=math.max(1,math.min(pages,self.page));self.pages:SetString(self.page.." / "..pages)
+   self.empty:SetString(#rows==0 and (self.selected and not self.selected.seen and "Сундук ещё не осмотрен" or self.query~="" and "Ничего не найдено" or "Нет записей. Нажми Обход.") or "")
+   local selected
+   for i,tile in ipairs(self.tiles) do
+    local v=rows[(self.page-1)*12+i];tile.item=v and not v.empty and v or nil
+    if v then
+     tile.button:Show();tile.title:Hide();tile.num:SetString(v.empty and "" or tostring(v.count));tile.icon(tile.item)
+     local on=tile.item and self.itemSelected and v.n==self.itemSelected.n and v.rec==self.itemSelected.rec
+     if on then selected=v end
+     if color then color(tile.button,on and 1 or .94,on and .89 or .92,on and .54 or .86,v.empty and .58 or 1) end
+    else tile.icon(nil);tile.button:Hide();tile.title:Hide() end
+   end
+   self.currentItem=selected
+   self.detailIcon(selected)
+   self.detailName:SetString(selected and selected.name or "Выбери предмет")
+   self.detailInfo:SetString(selected and ("Всего: "..selected.count) or "Только память")
+   if not self.sortConfirm then
+    self.hint:SetString(selected and (string.format("%.1f т. до сундука",math.sqrt(p:GetDistanceSqToInst(selected.rec.e))/4)) or "Нажми на слот")
+   end
+   if selected then self.find:Show() else self.find:Hide() end
+  end
+  local screen=sc();S.catalogScreen=screen;TheFrontEnd:PushScreen(screen)
+ end
+ S.openCatalogue=openCatalogue
+ local function idle(i)
+  local pc=p.components and p.components.playercontroller
+  local manual=rawget(_G,"TK_MANUAL_BUSY");if manual and manual(p) then return false,"Пауза: управление" end
+  local k=p._mqkitchen;local farm=p._mq7
+  if p._mqpause then return false,"Общая пауза" end
+  if (k and (k.active or k.options)) or (farm and (farm.tilling or farm.farmoptions or (farm.farmmode or 0)>0)) then return false,"Другая автоматизация" end
+  if tag(p,"playerghost") or tag(p,"attack") then return false,"Пауза: бой" end
+  local co=p.replica.combat;local e=co and co:GetTarget()
+  if isvalid(e) and p:GetDistanceSqToInst(e)<36 and e.replica and e.replica.combat and e.replica.combat:GetTarget()==p then return false,"Пауза: бой" end
+  if not pc or not pc:IsEnabled() or pc:IsBusy() or pc:IsDoingOrWorking() or pc.directwalking or pc.dragwalking or pc.placer or pc.deployplacer or p:GetBufferedAction() or tag(p,"moving") then return false,"Пауза: управление" end
+  if i:GetActiveItem() or (i.IsHeavyLifting and i:IsHeavyLifting()) or (p.replica.rider and p.replica.rider:IsRiding()) or busy(i) then return false,"Пауза: инвентарь" end
+  return true
+ end
+ local function request(rec)
+  if not available(rec.e) then stop("Сундук исчез • просканируй снова");return nil end
+  local c=opened(rec);if c then S.openattempt=nil;return c end
+  if not near(rec) then S.openattempt=nil;show(direction(rec));return nil end
+  if S.nextopen and GetTime()<S.nextopen then return nil end
+  local pc=p.components.playercontroller
+  local replica=rec.e.replica.container
+  if replica.CanBeOpened and not replica:CanBeOpened() then show("Сундук закрыт • открой вручную");return nil end
+  if not S.openattempt or S.openattempt.rec~=rec then S.openattempt={rec=rec,count=0} end
+  if S.openattempt.count>=2 then show("Открой сундук вручную");return nil end
+  S.openattempt.count=S.openattempt.count+1
+  local e=rec.e;local left,right
+  if pc.GetSceneItemControllerAction then left,right=pc:GetSceneItemControllerAction(e) end
+  local a,alt
+  if left and left.action==ACTIONS.RUMMAGE and left.target==e then a=left
+  elseif right and right.action==ACTIONS.RUMMAGE and right.target==e then a=right;alt=true end
+  if not a and pc.GetActionButtonAction then
+   local act=pc:GetActionButtonAction(e)
+   if act and act.target==e and act.action==ACTIONS.RUMMAGE then
+    if pc.ismastersim then pc:DoAction(act)
+    elseif pc.RemoteActionButton then pc:RemoteActionButton(act,true) end
+    S.nextopen=GetTime()+3;show("Открываю сундук");return nil
+   end
+  end
+  if a then
+   if pc.ismastersim then pc:DoAction(a)
+   elseif alt and RPC.ControllerAltActionButton then SendRPCToServer(RPC.ControllerAltActionButton,ACTIONS.RUMMAGE.code,e,true,true,ACTIONS.RUMMAGE.mod_name)
+   elseif not alt and RPC.ControllerActionButton then SendRPCToServer(RPC.ControllerActionButton,ACTIONS.RUMMAGE.code,e,true,true,ACTIONS.RUMMAGE.mod_name)
+   end
+  end
+  S.nextopen=GetTime()+3;show("Открой сундук • рядом");return nil
+ end
+ local function sources(i)
+  local rows=items(i);local bag=i:GetOverflowContainer()
+  for _,r in ipairs(items(bag)) do rows[#rows+1]=r end;return rows
+ end
+ local function eligible(i)
+  local all=sources(i);local count={};local ret={}
+  for _,r in ipairs(all) do count[r.n]=(count[r.n] or 0)+r.count end
+  for _,r in ipairs(all) do
+   if not ispersonal(r,S.recipes) and count[r.n]-r.count>=(RESERVE[r.n] or 0) then
+    r.cat=category(r.e,S.recipes);ret[#ret+1]=r;count[r.n]=count[r.n]-r.count
+   end
+  end
+  return ret
+ end
+ local function preferred(row)
+  local best,s
+  local st=row.e.replica and row.e.replica.stackable
+  local max=st and ((st.OriginalMaxSize and st:OriginalMaxSize()) or st:MaxSize()) or 1
+  for _,rec in ipairs(S.records) do if not S.skipped[rec.id] and available(rec.e) then
+   local n=score(rec,row.n,row.cat,row.count,max)
+   if n>=0 and (not s or n>s) then best,s=rec,n end
+  end end
+  return best,s
+ end
+ local function choose(i)
+  local weights={}
+  for _,row in ipairs(eligible(i)) do
+   local r,weight=preferred(row)
+   if r then weights[r]=(weights[r] or 0)+weight end
+  end
+  local target,best
+  for _,rec in ipairs(S.records) do local n=weights[rec]
+   if n and (not best or n>best) then target,best=rec,n end
+  end
+  return target
+ end
+ local function transfer(row,dest,entity,kind,rec)
+  local st=row.e.replica and row.e.replica.stackable
+  if st and st.OriginalMaxSize and row.count>st:OriginalMaxSize() then return false end
+  if busy(row.c) or busy(dest) or locked(row.e) or not row.c.MoveItemFromAllOfSlot or (kind=="stage" and packcapacity(dest,row.e) or capacity(dest,row.e))<row.count then return false end
+  if row.c:GetItemInSlot(row.slot)~=row.e then return false end
+  local a,b=totals(row.c,row.n),totals(dest,row.n)
+  if kind=="stage" then b=b+totals(dest:GetOverflowContainer(),row.n) end
+  row.c:MoveItemFromAllOfSlot(row.slot,entity)
+  S.pending={src=row.c,dst=dest,n=row.n,a=a,b=b,count=row.count,deadline=GetTime()+6,kind=kind,rec=rec}
+  return true
+ end
+ local function observable(c)
+  return c and (not c.inst or isvalid(c.inst)) and (not (c.inst and STORAGE[c.inst.prefab]) or (c:IsOpenedBy(p) and available(c.inst)))
+ end
+ local function acknowledge()
+  local q=S.pending
+  if not q then return false end
+  if observable(q.src) and observable(q.dst) and not busy(q.src) and not busy(q.dst) then
+   local moved=q.a-totals(q.src,q.n)
+   local arrived=totals(q.dst,q.n)-q.b
+   if q.kind=="stage" then arrived=arrived+totals(q.dst:GetOverflowContainer(),q.n) end
+   if moved>0 and moved==arrived and moved<=q.count then
+    S.pending=nil;if q.kind~="stage" then S.moved=S.moved+moved end
+    if q.kind=="stage" then S.staged[q.n]=(S.staged[q.n] or 0)+moved
+    elseif q.kind=="deposit" then S.staged[q.n]=math.max(0,(S.staged[q.n] or 0)-moved) end
+    if q.rec then local c=opened(q.rec);if c and not busy(c) then refresh(q.rec,c,S.recipes) end end
+    if q.kind=="direct" and S.source then local c=opened(S.source);if c then refresh(S.source,c,S.recipes) end end
+    if S.stoppedmsg then local msg=S.stoppedmsg;S.stoppedmsg=nil;stop(msg) end
+    return false
+   end
+  end
+  if GetTime()>q.deadline then S.pending=nil;S.stoppedmsg=nil;stop("Стоп: перенос не подтверждён • проверь сумку") end
+  return true
+ end
+ local function start(mode)
+  S.lookup=nil
+  if S.active then stop("Остановлено");return end
+  if S.pending then show("Дождись подтверждения переноса");return end
+  local a=p._mq178r;if a and ((a.fishing and a.fishing.active) or (a.forest and a.forest.active)) then show("Сначала останови рыбалку/лес");return end
+  if p._mqpause or (p._mqkitchen and (p._mqkitchen.active or p._mqkitchen.options)) or (p._mq7 and (p._mq7.tilling or p._mq7.farmoptions or (p._mq7.farmmode or 0)>0)) then show("Сначала останови автоматизацию");return end
+  for _,n in pairs(S.staged) do if n>0 then show("Сначала разгрузи остаток вручную");S.staged={};return end end
+  local x,_,z=p.Transform:GetWorldPosition();S.x,S.z=x,z
+  snapshot()
+  if #S.records==0 then show("Нет сундуков в радиусе 28 м");return end
+  S.active=true;S.confirm=nil;S.mode=mode;S.nextopen=0;S.openattempt=nil;S.ready=nil;S.moved=0;S.skipped={};S.target=nil;S.source=nil;S.home=nil;S.scanqueue={};S.staged={};S.groups={};S.groupindex=1;S.scanCount=0;S.incomplete=0
+  for _,r in ipairs(S.records) do
+   if mode=="scan" or mode=="sort" or not r.seen or (r.updated and r.updated>GetTime()) then S.scanqueue[#S.scanqueue+1]=r end
+  end
+  show("Склад • "..#S.records.." сундуков")
+ end
+ local function scanstep()
+  while #S.scanqueue>0 do
+   for j=#S.scanqueue,1,-1 do if not available(S.scanqueue[j].e) then table.remove(S.scanqueue,j) end end
+   if #S.scanqueue==0 then break end
+   -- prefer nearest; already open containers do not force a new open.
+   table.sort(S.scanqueue,function(a,b)
+    local aa,bb=opened(a)~=nil,opened(b)~=nil
+    if aa~=bb then return aa end
+    local da,db=p:GetDistanceSqToInst(a.e),p:GetDistanceSqToInst(b.e)
+    if da==db then return a.id<b.id end;return da<db
+   end)
+   local r=S.scanqueue[1]
+   if not available(r.e) then table.remove(S.scanqueue,1)
+   else
+    local c=request(r)
+    if not c or busy(c) then return true end
+    refresh(r,c,S.recipes);S.scanCount=S.scanCount+1;table.remove(S.scanqueue,1)
+   end
+  end
+  S.scanqueue=nil;return false
+ end
+ local function unload(i)
+  if not S.target then S.target=choose(i);S.nextopen=0 end
+  if not S.target then stop("Сложено: "..S.moved.." • запас сохранён");return end
+  local r=S.target;local c=request(r)
+  if not c or busy(c) then return end
+  refresh(r,c,S.recipes)
+  local rows=eligible(i)
+  for _,row in ipairs(rows) do
+   if preferred(row)==r and transfer(row,c,r.e,"unload",r) then show("Сложено: "..S.moved);return end
+  end
+  S.skipped[r.id]=true;S.target=nil
+ end
+ local function initgroups()
+  S.home=homes(S.records)
+  local groups={}
+  for _,src in ipairs(S.records) do
+   for cat in pairs(src.cats or {}) do
+    local dst=S.home[cat]
+    if dst and dst~=src then
+     local id=src.id..">"..dst.id;local g=groups[id]
+     if not g then g={src=src,dst=dst,cats={}};groups[id]=g;S.groups[#S.groups+1]=g end
+     g.cats[cat]=true
+    end
+   end
+  end
+  table.sort(S.groups,function(a,b) if a.dst.id==b.dst.id then return a.src.id<b.src.id end;return a.dst.id<b.dst.id end)
+ end
+ local function staged()
+  for _,v in pairs(S.staged) do if v>0 then return true end end
+  return false
+ end
+ local function stagefits(rec,row)
+  local free=rec.free or 0
+  local function partial(n)
+   local len=0;for _,slot in pairs(rec.slots or {}) do if slot.n==n then len=len+math.max(0,slot.max-slot.num) end end;return len
+  end
+  for n,count in pairs(S.staged) do
+   if n~=row.n and count>0 then
+    local max=S.stagemax and S.stagemax[n] or 1
+    free=free-math.ceil(math.max(0,count-partial(n))/math.max(1,max))
+   end
+  end
+  local st=row.e.replica.stackable
+  local max=st and ((st.OriginalMaxSize and st:OriginalMaxSize()) or st:MaxSize()) or 1
+  S.stagemax=S.stagemax or {};S.stagemax[row.n]=max
+  return free>=0 and partial(row.n)+free*max>=(S.staged[row.n] or 0)+row.count
+ end
+ local function sortstep(i)
+  if not S.home then initgroups() end
+  local g=S.groups[S.groupindex]
+  if not g then stop("Сортировка: "..S.moved..(S.incomplete>0 and " • не всё поместилось" or " • проверь остатки"));return end
+  S.source=g.src
+  if staged() and g.phase=="deliver" then
+   local c=request(g.dst)
+   if not c or busy(c) then return end
+   for _,row in ipairs(sources(i)) do
+    if (S.staged[row.n] or 0)>=row.count and totals(i,row.n)+totals(i:GetOverflowContainer(),row.n)==S.staged[row.n] and transfer(row,c,g.dst.e,"deposit",g.dst) then show("Партия → сундук");return end
+   end
+   stop("Стоп: нужно место в сундуке");return
+  elseif g.phase=="deliver" then
+   g.phase=nil;S.nextopen=0;return
+  end
+  local c=request(g.src)
+  if not c or busy(c) then return end
+  local any=false
+  for _,row in ipairs(items(c)) do
+   if g.cats[category(row.e,S.recipes)] and not locked(row.e) and not (SPECIAL[g.src.prefab] and not SPECIAL[g.dst.prefab]) then
+    any=true
+    if estroom(g.dst,row.n) then
+    local d=opened(g.dst)
+    if d and not busy(d) then refresh(g.dst,d,S.recipes) end
+    if d and transfer(row,d,g.dst.e,"direct",g.dst) then return end
+    -- No active item, no dropping or swaps. Stage only a whole stack which fits
+    -- in the normal pack and cannot merge into a preexisting personal stack.
+    if g.dst.e.replica.container:CanTakeItemInSlot(row.e) and stagefits(g.dst,row) and packcapacity(i,row.e)>=row.count and totals(i,row.n)+totals(i:GetOverflowContainer(),row.n)==(S.staged[row.n] or 0) and transfer(row,i,p,"stage",g.src) then
+     show("Партия → сумка");return
+    end
+    end
+   end
+  end
+  if staged() then g.phase="deliver";S.nextopen=0;return end
+  -- No safe move left for this pair; never force a swap into a full chest.
+  if any then S.skipped[g.src.id]=true;S.incomplete=S.incomplete+1 end
+  S.groupindex=S.groupindex+1;S.nextopen=0
+ end
+ local function tick()
+  if p._tkWarehouse~=S or ThePlayer~=p or not TheWorld then return end
+  if S.pending and not S.active then acknowledge();return end
+  if not S.active then
+   if S.lookup and hud() then
+    local q=S.lookup
+    if GetTime()>=q.untiltime or not available(q.rec.e) then S.lookup=nil;show("Поиск завершён")
+    elseif near(q.rec) then
+     local c=opened(q.rec)
+     if c and not busy(c) then refresh(q.rec,c,S.recipes);S.lookup=nil;show((q.rec.counts[q.n] or 0)>0 and "Найдено: "..q.rec.counts[q.n] or "Предмета уже нет")
+     else show("Сундук рядом • открой") end
+    else show(direction(q.rec)) end
+   end
+   return
+  end
+  if not hud() then stop("Стоп: другое меню");return end
+  local i=inv();if not i then stop("Инвентарь недоступен");return end
+  if acknowledge() then return end
+  local ok,msg=idle(i)
+  if not ok then S.ready=nil;show(msg);return end
+  if not S.ready then S.ready=GetTime()+.35;return end
+  if GetTime()<S.ready then return end
+  if S.scanqueue then
+   if scanstep() then return end
+   if S.mode=="scan" then stop("Запомнено: "..S.scanCount.." сундуков");return end
+  end
+  if S.mode=="unload" then unload(i) elseif S.mode=="sort" then sortstep(i) end
+ end
+ btnOpen:SetOnClick(openCatalogue)
+ stopQuick:SetOnClick(function()if hud() then stop();drawstate() end end)
+ drawstate()
+ S.start=start;S.stop=stop;S.tick=tick
+ if TheSim.GetPersistentString then
+  TheSim:GetPersistentString("mw_bp_pos",function(ok,data)
+   if ok and data and p._tkWarehouse==S and w.inst:IsValid() then for l in data:gmatch("[^\n]+") do local n,x,y=l:match("^([^=]+)=([%-%d%.]+),([%-%d%.]+)$");if n=="_mq4warehouse" then w:SetPosition(tonumber(x),tonumber(y),0);break end end end
+  end)
+  TheSim:GetPersistentString("mw_bp_mult",function(ok,data)
+   if ok and data and p._tkWarehouse==S and w.inst:IsValid() then for l in data:gmatch("[^\n]+") do local n,m=l:match("^([^=]+)=([%d%.]+)$");if n=="_mq4warehouse" and tonumber(m) then m=math.max(.4,math.min(2.5,tonumber(m)));w.MW_mult=m;w:SetScale(m,m,m);break end end end
+  end)
+ end
+ S.task=p:DoPeriodicTask(.15,function()
+  local ok,e=pcall(tick)
+  if ok then pcall(drawstate) end
+  if not ok then S.pending=nil;S.stoppedmsg=nil;stop("Ошибка склада • проверь сумку");local report=rawget(_G,"TK_REPORT");if report then report("warehouse",e) else print("Toolkit warehouse: "..tostring(e)) end;if S.task then S.task:Cancel();S.task=nil end end
+ end,0)
+end
+return module
