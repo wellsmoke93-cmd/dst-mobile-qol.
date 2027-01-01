@@ -3678,20 +3678,20 @@ local token={}
 rawset(_G,"MQ4_BOOT_TOKEN",token)
 local base="https://raw.githubusercontent.com/wellsmoke93-cmd/dst-mobile-qol./"
 local modules={
- {"tk45_blueprint","9390e6c55148b2ee4d86ba22b67c02110daa056d/dst_toolkit_4_5_4_blueprint.lua"},
- {"tk41_quickcraft","9390e6c55148b2ee4d86ba22b67c02110daa056d/dst_toolkit_4_5_4_quickcraft.lua"},
+ {"tk45_blueprint","89ae51a5ea72b82afe377c6528364a8350902afd/dst_toolkit_4_5_4_blueprint.lua"},
+ {"tk41_quickcraft","89ae51a5ea72b82afe377c6528364a8350902afd/dst_toolkit_4_5_4_quickcraft.lua"},
  {"tk41_zoom","310eef6b5cc4089e28b5ebe8910fa84ba589fce1/dst_toolkit_4_4_zoom.lua"},
  {"tk41_minimap","b892a26c4379852ab04a7d5361e7f95e418f676c/dst_toolkit_4_5_1_minimap.lua"},
- {"tk41_statusplus","9390e6c55148b2ee4d86ba22b67c02110daa056d/dst_toolkit_4_5_4_statusplus.lua"},
+ {"tk41_statusplus","89ae51a5ea72b82afe377c6528364a8350902afd/dst_toolkit_4_5_4_statusplus.lua"},
  {"tk41_buildgrid","c19a1f20a6ffba38125137a85d518c2ae3447824/dst_toolkit_4_1_buildgrid.lua"},
  {"tk40_events","310eef6b5cc4089e28b5ebe8910fa84ba589fce1/dst_toolkit_4_4_events.lua"},
- {"tk40_ground","9390e6c55148b2ee4d86ba22b67c02110daa056d/dst_toolkit_4_5_4_ground.lua"},
- {"mq18_client","9390e6c55148b2ee4d86ba22b67c02110daa056d/dst_toolkit_4_5_4_client.lua"},
- {"mq18_warly","9390e6c55148b2ee4d86ba22b67c02110daa056d/dst_toolkit_4_5_4_warly.lua"},
- {"mq18_farm","9390e6c55148b2ee4d86ba22b67c02110daa056d/dst_toolkit_4_5_4_farm.lua"},
- {"mq18_kitchen","9390e6c55148b2ee4d86ba22b67c02110daa056d/dst_toolkit_4_5_4_kitchen.lua"},
+ {"tk40_ground","89ae51a5ea72b82afe377c6528364a8350902afd/dst_toolkit_4_5_4_ground.lua"},
+ {"mq18_client","89ae51a5ea72b82afe377c6528364a8350902afd/dst_toolkit_4_5_4_client.lua"},
+ {"mq18_warly","89ae51a5ea72b82afe377c6528364a8350902afd/dst_toolkit_4_5_4_warly.lua"},
+ {"mq18_farm","89ae51a5ea72b82afe377c6528364a8350902afd/dst_toolkit_4_5_4_farm.lua"},
+ {"mq18_kitchen","89ae51a5ea72b82afe377c6528364a8350902afd/dst_toolkit_4_5_4_kitchen.lua"},
  {"tk23_danger","6d53a31561200632648d00b21c9028abcafacf30/dst_toolkit_4_2_danger.lua"},
- {"tk23_warehouse","9390e6c55148b2ee4d86ba22b67c02110daa056d/dst_toolkit_4_5_4_warehouse.lua"},
+ {"tk23_warehouse","89ae51a5ea72b82afe377c6528364a8350902afd/dst_toolkit_4_5_4_warehouse.lua"},
 }
 local function still()
  return rawget(_G,"MQ4_BOOT_TOKEN")==token and ThePlayer==bootplayer and bootplayer and bootplayer:IsValid() and bootplayer.HUD
