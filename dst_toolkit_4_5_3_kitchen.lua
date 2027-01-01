@@ -465,7 +465,7 @@ return function(on)
   local cuts={};local hasPot=false;local seen={}
   local controls=p.HUD and p.HUD.controls;local native=controls and controls.containers or {}
   local function occupy(l,r,b,t)
-   if type(l)=="number" and type(r)=="number" and r>l and t>bottom and b<top then cuts[#cuts+1]={math.max(left,l-17*f),math.min(right,r+17*f)} end
+   if type(l)=="number" and type(r)=="number" and r>l and t>bottom and b<top then cuts[#cuts+1]={math.max(left,l-17*f),math.min(right,r+17*f),b-12*f,t+12*f} end
   end
   local function measure(entity,cw)
    if not entity or seen[entity] then return end;seen[entity]=true
@@ -504,7 +504,7 @@ return function(on)
    end
    if l then occupy(l,r,b,t)
    elseif pots[entity.prefab] then occupy(sw*.24,sw*.43,0,sh)
-   else occupy(sw*.30,sw*.70,0,sh) end
+   else local cx,cy=sw/2,sh/2+200*f;occupy(cx-145*f,cx+145*f,cy-125*f,cy+125*f) end
   end
   -- Inventory is the authority for open status; inspect every open native
   -- container (including a fridge); never hide or reposition its slots.
@@ -519,20 +519,31 @@ return function(on)
   if #cuts>0 then
    cap=math.min(cap,.72);left,right=.20*sw,.80*sw
    table.sort(cuts,function(a,b)return a[1]<b[1] end)
-   local cursor=left;local intervals={}
-   for _,cut in ipairs(cuts) do
-    local a,b=math.max(left,cut[1]),math.min(right,cut[2])
-    if b>a then if a>cursor then intervals[#intervals+1]={cursor,a} end;cursor=math.max(cursor,b) end
-   end
-   if cursor<right then intervals[#intervals+1]={cursor,right} end
    local best
-   for _,v in ipairs(intervals) do
-    local fit=math.min(cap,(v[2]-v[1])/(600*f))
-    -- Prefer the wider gap. On ties choose right away from movement controls.
-    if fit>=.60 and (not best or fit>best.fit+.01 or math.abs(fit-best.fit)<=.01 and v[2]>best.r) then best={fit=fit,l=v[1],r=v[2]} end
+   -- Evaluate real 2D rectangles, not a full-height exclusion column.
+   -- An upper fridge can coexist with a lower side book. Never intersect
+   -- any native slot/button bound, even after the camera/UI moves.
+   local fit=cap
+   while fit>=.479 and not best do
+    local hh=455*f*fit;local ww=600*f*fit
+    local centers={(bottom+top)/2,bottom+hh/2,top-hh/2}
+    for _,y in ipairs(centers) do
+     local cursor=left;local intervals={}
+     for _,cut in ipairs(cuts) do
+      if cut[4]>y-hh/2 and cut[3]<y+hh/2 then
+       local a,b=math.max(left,cut[1]),math.min(right,cut[2])
+       if b>a then if a>cursor then intervals[#intervals+1]={cursor,a} end;cursor=math.max(cursor,b) end
+      end
+     end
+     if cursor<right then intervals[#intervals+1]={cursor,right} end
+     for _,v in ipairs(intervals) do
+      if v[2]-v[1]>=ww and (not best or v[2]>best.r) then best={fit=fit,l=v[1],r=v[2],y=y} end
+     end
+    end
+    fit=fit-.04
    end
    if not best then return false end
-   scale=best.fit;cx=(best.l+best.r)/2
+   scale=best.fit;cx=(best.l+best.r)/2;cy=best.y
   end
   local x,y=(cx-sw/2)/f,(cy-sh/2)/f
   local sig=string.format("%.3f|%.1f|%.1f",scale,x,y)
