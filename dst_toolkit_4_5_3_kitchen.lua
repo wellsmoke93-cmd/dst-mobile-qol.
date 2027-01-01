@@ -864,7 +864,7 @@ return function(on)
  local function progress(msg)
   local n=S.runCycle and working() or S.started;local count=S.runCycle and S.done or S.started;local a=count.."/"..S.target..(S.runCycle and " блюд" or " запущено")
   if S.lastprogress==a and S.lastmsg==msg and S.lastworking==n then return end;S.lastprogress=a;S.lastmsg=msg;S.lastworking=n
-  mainstatus:SetString(a);status:SetString(msg);stage:SetString(n.."/"..#S.work.." каз. • "..msg)
+  mainstatus:SetString(a);status:SetString(msg);stage:SetString(S.runCycle and (n.."/"..#S.work.." каз. • "..msg) or msg)
   if S.progressbar then local a=math.max(1,234*count/math.max(1,S.target));S.progressbar:ScaleToSize(a,3);S.progressbar:SetPosition(-117+a/2,-59,0) end
  end
  stop=function(msg)
@@ -884,7 +884,7 @@ return function(on)
   S.active=false;S.waiting=true;S.waitLast=oldpot;S.waitOpenSet=actualOpenSet();S.waitCandidate=nil;S.waitSince=GetTime();S.waitRecovery=recovery and true or nil
   if not recovery then S.pending=nil;S.stagepending=nil;S.sourcepending=nil;S.focus=nil;S.work={} end
   quicktext:SetString("Стоп");mainstatus:SetString(S.started.."/"..S.target.." запущено")
-  stage:SetString(msg or "Открой следующий казан вручную");S.lastprogress=nil;S.lastmsg=nil;S.paused=nil
+  stage:SetString(msg or "Открой следующий казан вручную");local a=math.max(1,234*S.started/math.max(1,S.target));S.progressbar:ScaleToSize(a,3);S.progressbar:SetPosition(-117+a/2,-59,0);S.lastprogress=nil;S.lastmsg=nil;S.paused=nil
  end
  start=function()
   if S.active then return end
