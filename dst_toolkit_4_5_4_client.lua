@@ -1057,7 +1057,13 @@ return function(k,on)
      local ok,k,net=pcall(d.getupvalue,clock.GetTimeUntilPhase,j)
      if not ok or k==nil then break end
      if k=="_segs" and type(net)=="table" then
-      local v={};for i,name in ipairs(phases) do local raw=net[i];if raw and type(raw.value)=="function" then local yes,n=pcall(raw.value,raw);if yes then v[name]=n end end end
+      local v={};for i,name in ipairs(phases) do
+       local raw=net[i];local t=type(raw)
+       if t=="table" or t=="userdata" then
+        local got,fn=pcall(function()return raw.value end)
+        if got and type(fn)=="function" then local yes,n=pcall(fn,raw);if yes then v[name]=n end end
+       end
+      end
       values=v;break
      end
     end
