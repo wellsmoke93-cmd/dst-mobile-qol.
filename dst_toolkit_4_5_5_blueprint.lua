@@ -1,0 +1,383 @@
+-- DST Toolkit 4.5.5 / native module
+-- Player-owned plant deployment with frozen local-world plan, one confirmed
+-- native action at a time. Fence/gate/bait are manual blueprint landmarks.
+local TYPES={
+ {name="Ягоды",ids={"dug_berrybush","dug_berrybush2","dug_berrybush_juicy"},spacing=3,icon="dug_berrybush"},
+ {name="Трава",ids={"dug_grass"},spacing=2,icon="dug_grass"},
+ {name="Ветки",ids={"dug_sapling","dug_sapling_moon"},spacing=2,icon="dug_sapling"},
+ {name="Каменные плоды",ids={"dug_rock_avocado_bush"},spacing=3,icon="dug_rock_avocado_bush"},
+ {name="Индюки",ids={"dug_berrybush","dug_berrybush2","dug_berrybush_juicy"},spacing=3,icon="dug_berrybush",turkey=true},
+}
+local SIZES={{3,4},{4,5},{5,6},{6,8}}
+local function read(o,k,...)
+ if o and type(o[k])=="function" then local ok,v,a,b=pcall(o[k],o,...);if ok then return v,a,b end end
+end
+local function valid(o)return o and (type(o.IsValid)~="function" or read(o,"IsValid")==true)end
+local function finite(n)return type(n)=="number" and n==n and math.abs(n)<100000 end
+local function now()local f=rawget(_G,"GetTime");return f and f() or 0 end
+local function findSet(ids)local t={};for _,v in ipairs(ids) do t[v]=true end;return t end
+local function pos(e)local x,y,z=read(e and e.Transform,"GetWorldPosition");if finite(x) and finite(z) then return x,y or 0,z end end
+local function stock(p,ids)
+ local inv=p.replica and p.replica.inventory;if not inv then return 0,nil,0 end
+ local set=findSet(ids);local seen={};local count,chosen,radius=0,nil,0
+ local function collect(items)
+  for _,e in pairs(type(items)=="table" and items or {}) do
+   if valid(e) and set[e.prefab] and not seen[e] then
+    seen[e]=true;local ii=e.replica and e.replica.inventoryitem
+    if ii and read(ii,"IsGrandOwner",p)==true then
+     local sz=read(e.replica.stackable,"StackSize")
+     if finite(sz) and sz>=1 then count=count+math.floor(sz) elseif not e.replica.stackable then count=count+1 end
+     if read(ii,"IsDeployable",p)==true then
+      if not chosen then chosen=e end
+      local r=read(ii,"DeploySpacingRadius");if finite(r) and r>radius then radius=r end
+     end
+    end
+   end
+  end
+ end
+ collect(read(inv,"GetItems"));collect({read(inv,"GetActiveItem")});local overflow=read(inv,"GetOverflowContainer");collect(read(overflow,"GetItems"))
+ return count,chosen,radius
+end
+local function expected(ids)local out={};for _,v in ipairs(ids) do out[v:sub(5)]=true end;return out end
+local function present(q,pt,only)
+ local sim=rawget(_G,"TheSim");local list=read(sim,"FindEntities",pt.x,0,pt.z,.46,nil,{"INLIMBO","FX","DECOR"}) or {}
+ for _,e in ipairs(list) do
+  if valid(e) and q.expected[e.prefab] and (not only or e.prefab==only) then
+   local x,_,z=pos(e);if x and (x-pt.x)^2+(z-pt.z)^2<=.46^2 then return e end
+  end
+ end
+end
+local function land(q,pt)
+ local map=q.world.Map
+ if not map then return false,"Нет карты" end
+ -- Engine authority: water/unknown/no passability check means no auto action.
+ if read(map,"IsPassableAtPoint",pt.x,0,pt.z)~=true then return false,"Нет суши" end
+ if type(map.IsOceanAtPoint)=="function" and read(map,"IsOceanAtPoint",pt.x,0,pt.z)~=false then return false,"Вода" end
+ if type(map.GetPlatformAtPoint)=="function" and read(map,"GetPlatformAtPoint",pt.x,pt.z) then return false,"Плот" end
+ return true
+end
+local function check(q,pt,item)
+ local yes,why=land(q,pt);if not yes then return false,why end
+ if not item then return nil,"Нет материала" end
+ local ii=item.replica and item.replica.inventoryitem;local vec=rawget(_G,"Vector3")
+ if not ii or not vec or read(ii,"IsGrandOwner",q.p)~=true or read(ii,"IsDeployable",q.p)~=true then return nil,"Нет материала" end
+ local result=read(ii,"CanDeploy",vec(pt.x,0,pt.z),nil,q.p,0)
+ if result==true then return true elseif result==false then return false,"Преграда" else return nil,"Нет проверки" end
+end
+local function build(q,frozenStep)
+ local d=TYPES[q.type];local cols,rows=unpack(SIZES[q.size])
+ if d.turkey then cols,rows=5,4 end
+ local owned,_,radius=stock(q.p,d.ids);q.stock=owned
+ local step=finite(frozenStep) and frozenStep>=d.spacing and frozenStep<20 and frozenStep or (math.max(d.spacing,math.ceil((radius+.35)*2)/2)+q.extra*.5)
+ q.spacing=step;q.expected=expected(d.ids);q.points={};q.manual={};q.index=1;q.confirm=false;q.done=0;q.blocked=0;q.pending=nil
+ if not q.origin then return end
+ local r=q.rotation%4;local ax,az=q.origin.x,q.origin.z
+ local function world(x,z)
+  if r==1 then x,z=-z,x elseif r==2 then x,z=-x,-z elseif r==3 then x,z=z,-x end
+  return ax+x,az+z
+ end
+ local function add(x,z)
+  local wx,wz=world(x,z);q.points[#q.points+1]={x=wx,z=wz,state="unknown"}
+ end
+ local minx=-(cols-1)*step/2;local maxx=-minx;local minz=step;local maxz=rows*step
+ for j=1,rows do
+  for k=1,cols do local i=j%2==1 and k or cols+1-k
+   if not d.turkey or i==1 or i==cols or j==1 or j==rows then add(minx+(i-1)*step,j*step) end
+  end
+ end
+ -- Fence/Gate placements snap to half-meter cell centers in Klei fence.lua.
+ -- Preview only. Deduplicate after snapping; native player places each manually.
+ local function fence(left,right,bottom,top)
+  local seen={}
+  local function at(x,z,kind)
+   local wx,wz=world(x,z);wx,wz=math.floor(wx)+.5,math.floor(wz)+.5
+   local key=wx..":"..wz;if seen[key] then return end;seen[key]=true
+   q.manual[#q.manual+1]={x=wx,z=wz,kind=kind,state="manual"}
+  end
+  left,right,bottom,top=math.floor(left),math.ceil(right),math.floor(bottom),math.ceil(top)
+  local gate=math.floor((left+right)/2)
+  for x=left,right do at(x,bottom,x==gate and "gate" or "fence");at(x,top,"fence") end
+  for z=bottom+1,top-1 do at(left,z,"fence");at(right,z,"fence") end
+ end
+ if d.turkey then
+  local cz=(minz+maxz)/2;fence(-1,1,cz-1,cz+1)
+  local x,z=world(0,cz);q.manual[#q.manual+1]={x=x,z=z,kind="bait",state="manual"}
+ elseif q.fence then fence(minx-step*.7,maxx+step*.7,minz-step*.7,maxz+step*.7) end
+ q.scan=1;q.status="План закреплён";q.revision=(q.revision or 0)+1
+ -- Current player/world instance only. Never reuse coordinates in another
+ -- server or shard; no unreliable disk/world-name key.
+ q.p._tkBlueprintSaved={world=q.world,shard=q.world.worldprefab,origin={x=q.origin.x,z=q.origin.z},type=q.type,size=q.size,rotation=q.rotation,extra=q.extra,fence=q.fence,spacing=q.spacing}
+end
+local function active(q)
+ local fe=rawget(_G,"TheFrontEnd")
+ return rawget(_G,"ThePlayer")==q.p and rawget(_G,"TheWorld")==q.world and q.p.HUD==q.hud and valid(q.p) and read(fe,"GetActiveScreen")==q.hud
+end
+local function visible(q)
+ local modal=rawget(_G,"TK41_UI_MODAL");local m=false
+ if type(modal)=="function" then local ok,v=pcall(modal,q.p);m=not ok or v elseif modal then m=true end
+ return active(q) and not m and not q.anchor._tkPhoneHidden and not rawget(_G,"TK_HUD_HIDDEN") and not rawget(_G,"MW_BP_SCREEN")
+end
+local function stop(q,msg)
+ q.running=false;q.active=false;q.confirm=false;q.status=msg or "Пауза";q.p._tkBlueprintRunning=nil
+end
+local function busy(q,manual)
+ local p=q.p;local pc=p.components and p.components.playercontroller
+ if not pc or read(pc,"IsEnabled")~=true then return true end
+ local f=rawget(_G,"TK45_USER_BUSY") or rawget(_G,"TK_MANUAL_BUSY")
+ if manual and type(f)=="function" then local ok,v=pcall(f,p);if not ok or v then return true end end
+ if pc.directwalking or pc.dragwalking or pc.placer or pc.deployplacer or read(p,"HasTag","playerghost")==true or read(p,"HasTag","attack")==true then return true end
+ local r=p.replica and p.replica.rider;if read(r,"IsRiding")==true then return true end
+ local r178=p._mq178r
+ if r178 and ((r178.fishing and (r178.fishing.active or r178.fishing.pending)) or (r178.forest and (r178.forest.active or r178.forest.pending))) then return true,"Сначала останови добычу" end
+ local light=read(p,"IsInLight");local state=q.world.state or {}
+ if light==false or state.isnight==true and light~=true then return true,"Темно: включи свет" end
+ if p._tkFishing and (p._tkFishing.active or p._tkFishing.pending) or p._tkQuickCraft and (p._tkQuickCraft.open or p._tkQuickCraft.pending) or p._tkGround and (p._tkGround.pending or p._tkGround.queued) or p._mqpause or p._tkWarehouse and (p._tkWarehouse.active or p._tkWarehouse.pending) or p._mqkitchen and (p._mqkitchen.active or p._mqkitchen.options) or p._mq7 and (p._mq7.farmPending or p._mq7.tilling or p._mq7.farmoptions or (p._mq7.farmmode or 0)>0) then return true end
+ return false,pc
+end
+local function dispatch(q,pend,item,pc)
+ local pt=pend.pt;local vec=rawget(_G,"Vector3");local A=rawget(_G,"ACTIONS")
+ if not vec or not A or not A.DEPLOY then return false end
+ local ctor=rawget(_G,"BufferedAction")
+ if pc.ismastersim then
+  if not ctor or type(pc.DoAction)~="function" then return false end
+  pend.sent=true
+  return pcall(function()pc:DoAction(ctor(q.p,nil,A.DEPLOY,item,vec(pt.x,0,pt.z),nil,1,nil,0))end)
+ end
+ local rpc=rawget(_G,"RPC");local send=rawget(_G,"SendRPCToServer")
+ if not rpc or not rpc.ControllerActionButtonDeploy or not send then return false end
+ local function once()
+  if pend.sent or q.closed or not q.running or q.pending~=pend then return end
+  if not visible(q) or busy(q,true) then
+   -- Latch cancellation if a prediction callback sees manual control.
+   -- A late second preview must never revive the cancelled placement.
+   stop(q,"Пауза: ручное управление");return
+  end
+  -- Same native preview callback as PlayerController:DoControllerActionButton.
+  -- Revalidate ownership and terrain immediately before the single RPC.
+  if not valid(item) or check(q,pt,item)~=true then return end
+  pend.sent=true
+  pcall(send,rpc.ControllerActionButtonDeploy,item,pt.x,pt.z,nil,true,nil,false)
+ end
+ if not pc.locomotor then once();return pend.sent==true end
+ if read(pc,"CanLocomote")~=true or not ctor or type(pc.DoAction)~="function" then return false end
+ local ok=pcall(function()
+  local act=ctor(q.p,nil,A.DEPLOY,item,vec(pt.x,0,pt.z),nil,1,nil,0)
+  act.preview_cb=once;pc:DoAction(act)
+ end)
+ return ok
+end
+local function tick(q)
+ local isActive=active(q)
+ if not isActive then stop(q,"Экран закрыт") end
+ local d=TYPES[q.type];local count,item=stock(q.p,d.ids);q.stock=count
+ if q.pending then
+  local pend=q.pending
+  local exists=present(q,pend.pt,pend.prefab)
+  if pend.sent and exists and count<pend.before then
+   pend.pt.state="done";if not pend.detached then q.done=q.done+1;q.index=q.index+1 end;q.pending=nil;q.status="Подтверждено";q.nextAt=now()+.15
+  elseif not pend.sent and not q.running then
+   pend.pt.state="unknown";q.pending=nil;stop(q,"Пауза: отправка отменена")
+  elseif now()-pend.at>18 then
+   pend.pt.state="unknown";q.pending=nil;stop(q,"Нет подтверждения; проверь точку")
+  end
+  if not q.pending and q.p._tkBlueprintSaved then q.p._tkBlueprintSaved.pending=nil end
+  -- Pause manual actions; outstanding native action is allowed to finish,
+  -- but no additional action is ever sent until user confirms again.
+  if q.running and (not visible(q) or now()>q.graceUntil and busy(q,true)) then stop(q,"Пауза: ручное управление") end
+  return
+ end
+ if not isActive then return end
+ if q.running then
+  if not visible(q) then stop(q,"Пауза: меню");return end
+  if now()<(q.nextAt or 0) then return end
+  local b,pc=busy(q,true);if b then stop(q,type(pc)=="string" and pc or "Пауза: управление");return end
+  if read(pc,"IsBusy")==true or read(pc,"IsDoingOrWorking")==true or read(q.p,"GetBufferedAction") or read(q.p,"HasTag","moving")==true then return end
+  local point=q.points[q.index]
+  -- Already-planted points are read-only, so acknowledge a short run of
+  -- them in one poll rather than spend 100 ms per plant walking a saved plan.
+  local checked=0
+  while point and checked<4 and present(q,point) do
+   point.state="existing";q.done=q.done+1;q.index=q.index+1
+   point=q.points[q.index];checked=checked+1
+  end
+  if not point then stop(q,"Готово "..q.done.."/"..#q.points..(#q.manual>0 and " • забор вручную" or ""));return end
+  if checked>=4 then return end
+  local px,_,pz=pos(q.p);if not px or (point.x-px)^2+(point.z-pz)^2>24^2 then stop(q,"Подойди к плану");return end
+  local verdict,why=check(q,point,item)
+  if verdict==false then point.state="blocked";q.blocked=q.blocked+1;stop(q,why.." — проверь точку");return end
+  if verdict~=true or count<=0 then stop(q,why or "Нет материала");return end
+  point.state="pending";local pend={pt=point,before=count,at=now(),prefab=item.prefab:sub(5)}
+  q.pending=pend
+  if not dispatch(q,pend,item,pc) then
+   -- DoAction may throw after it already queued/sent the native request.
+   -- Keep the ACK guard in that case, and never permit a second placement.
+   if not pend.sent then q.pending=nil;point.state="unknown" end
+   stop(q,pend.sent and "Запрос не подтверждён" or "Размещение недоступно");return
+  end
+  q.status="Укладка "..q.index.."/"..#q.points;return
+ end
+ if not visible(q) then q.confirm=false;return end
+ if q.confirm and now()>(q.confirmUntil or 0) then q.confirm=false;q.status="Подтверди заново" end
+ if not q.origin then return end
+ -- Preserve the 20 checks/s idle preview budget while acknowledging active jobs faster.
+ if now()<(q.nextPreview or 0) then return end;q.nextPreview=now()+.2
+ for _=1,math.min(4,#q.points) do
+  local pt=q.points[q.scan];q.scan=q.scan%#q.points+1
+  if pt and pt.state~="pending" then
+   if present(q,pt) then pt.state=pt.state=="done" and "done" or "existing"
+   else local yes=check(q,pt,item);pt.state=yes==true and "valid" or yes==false and "blocked" or "unknown" end
+  end
+ end
+end
+local function anchor(q)
+ if q.running or q.pending then return false end
+ local x,_,z=pos(q.p);if not x then return false end
+ q.origin={x=math.floor(x)+.5,z=math.floor(z)+.5};build(q);return true
+end
+local function confirm(q)
+ if q.running then stop(q,"Пауза");return end
+ if q.pending then q.status="Ждём подтверждение";return end
+ if not q.origin then q.status="Сначала закрепи точку";return end
+ local blocked,why=busy(q,false)
+ if blocked then q.confirm=false;q.status=type(why)=="string" and why or "Сначала останови автоматизацию";return end
+ if not q.confirm or now()>(q.confirmUntil or 0) then q.confirm=true;q.confirmUntil=now()+5;q.status="Нажми ещё раз: укладка";return end
+ -- Re-running a completed saved plan repairs only missing plants.
+ if q.index>#q.points then q.index=1;q.done=0;q.blocked=0 end
+ q.confirm=false;q.running=true;q.active=true;q.p._tkBlueprintRunning=true;q.graceUntil=now()+1.6;q.nextAt=q.graceUntil;q.status="Старт через секунду"
+end
+local function close(q)
+ if not q or q.closed then return end;stop(q,"Остановлено");q.closed=true
+ -- A sent native action may finish despite module teardown. Preserve an
+ -- acknowledgement guard in this same-world plan so re-enable cannot overlap.
+ local saved=q.p._tkBlueprintSaved
+ if saved and saved.world==q.world and q.pending and q.pending.sent then
+  local a=q.pending;saved.pending={pt={x=a.pt.x,z=a.pt.z},before=a.before,at=a.at,prefab=a.prefab,sent=true,detached=true}
+ end
+ if q.task then q.task:Cancel() end
+ if q.overlay then if q.overlay.StopUpdating then q.overlay:StopUpdating() end;q.overlay:Kill() end
+ if q.anchor then q.anchor:Kill() end
+ if q.p._tkBlueprint==q then q.p._tkBlueprint=nil;q.p._mq4blueprint=nil;q.p._mq4blueprintroot=nil end
+end
+local function make(p)
+ local W=require("widgets/widget");local I=require("widgets/image");local T=require("widgets/text");local B=require("widgets/imagebutton")
+ local anchorW=p.HUD:AddChild(W("BlueprintAnchor"));anchorW:SetHAnchor(ANCHOR_MIDDLE);anchorW:SetVAnchor(ANCHOR_TOP);anchorW:SetScaleMode(SCALEMODE_PROPORTIONAL);anchorW:SetPosition(0,0,0);anchorW:SetClickable(true)
+ local w=anchorW:AddChild(W("BlueprintPanel"));w:SetPosition(-300,-270,0);w:SetClickable(true);w._mq4present=true;w._tkHud=true;w.MW_bs=1;w.MW_mult=1;w._tkVisualSize={342,300}
+ local q={p=p,hud=p.HUD,world=TheWorld,anchor=anchorW,root=w,type=1,size=3,rotation=0,extra=0,fence=false,status="Закрепи точку",points={},manual={},expected={},index=1,done=0,scan=1}
+ p._tkBlueprint=q;p._mq4blueprint=w;p._mq4blueprintroot=anchorW
+ local saved=p._tkBlueprintSaved
+ if saved and saved.world==q.world and saved.shard==q.world.worldprefab and saved.origin and finite(saved.origin.x) and finite(saved.origin.z) and TYPES[saved.type] and SIZES[saved.size] then
+  q.origin={x=saved.origin.x,z=saved.origin.z};q.type=saved.type;q.size=saved.size;q.rotation=saved.rotation or 0;q.extra=saved.extra or 0;q.fence=saved.fence==true
+  local pending=saved.pending
+  build(q,saved.spacing);q.status="План восстановлен"
+  if pending and pending.sent and finite(pending.at) and now()-pending.at>=0 and now()-pending.at<=18 and pending.pt and finite(pending.pt.x) and finite(pending.pt.z) and q.expected[pending.prefab] then
+   for _,pt in ipairs(q.points)do if math.abs(pt.x-pending.pt.x)<.01 and math.abs(pt.z-pending.pt.z)<.01 then
+    pending.pt=pt;q.pending=pending;pt.state="pending";q.p._tkBlueprintSaved.pending=pending;q.status="Ждём старое действие";break end end
+  end
+ else p._tkBlueprintSaved=nil end
+ local mark=rawget(_G,"TK_HUD_MARK");if mark then mark(w) end
+ local reg=rawget(_G,"TK_HUD_ANCHOR");if reg then reg(anchorW) end
+ local function label(parent,x,y,s,size)
+  local t=parent:AddChild(T(rawget(_G,"CHATFONT") or rawget(_G,"NUMBERFONT"),size,s));t:SetPosition(x,y,0);t:SetClickable(false);t:SetColour(.98,.91,.77,1);return t
+ end
+ local function button(x,y,width,title,fn)
+  local maker=rawget(_G,"TK_MAKE_BUTTON");local b=maker and maker(w,width,46,"gold") or w:AddChild(B("images/hud.xml","equip_slot.tex","equip_slot.tex","equip_slot.tex"))
+  local fix=rawget(_G,"TK_FIX_BUTTON");if fix then fix(b,width,46) elseif b.ForceImageSize then b:ForceImageSize(width,46) end
+  b:SetPosition(x,y,0);b:SetClickable(true)
+  local c=rawget(_G,"TK_BUTTON_COLOUR");if c then c(b,.29,.21,.13,1) elseif b.image then b.image:SetTint(.29,.21,.13,1) end
+  local t=label(b,0,0,title,20);b:SetOnClick(function()if visible(q) and not q.closed then fn();q.refresh() end end);return b,t
+ end
+ local caption=label(w,0,79,"План посадки",23)
+ local _,kind=button(-79,47,158,"Ягоды",function()if not q.running and not q.pending then q.type=q.type%#TYPES+1;build(q)end end)
+ local _,size=button(80,47,154,"5×6",function()if not q.running and not q.pending then q.size=q.size%#SIZES+1;build(q)end end)
+ local _,rot=button(-108,-2,104,"Поворот",function()if not q.running and not q.pending then q.rotation=(q.rotation+1)%4;build(q) end end)
+ local _,gap=button(0,-2,104,"Шаг",function()if not q.running and not q.pending then q.extra=(q.extra+1)%3;build(q)end end)
+ local _,fence=button(108,-2,104,"Забор",function()if not q.running and not q.pending then q.fence=not q.fence;build(q) end end)
+ local _,set=button(-79,-51,158,"Закрепить",function()anchor(q)end)
+ local start,run=button(80,-51,154,"Уложить",function()confirm(q)end)
+ local materials=label(w,0,-87,"Материал: 0",19);local fenceinfo=label(w,0,-112,"",18);local status=label(w,0,-137,q.status,19)
+ q.buttons={kind=kind,size=size,rot=rot,gap=gap,fence=fence,set=set,start=start,run=run};q.statusText=status;q.materialsText=materials
+ local function st(t,v)if t._tkS~=v then t._tkS=v;t:SetString(v) end end
+ q.refresh=function()
+  local d=TYPES[q.type];local cols,rows=unpack(SIZES[q.size]);st(kind,d.name);st(size,d.turkey and "Мини-ферма" or cols.."×"..rows)
+  st(gap,"Шаг "..string.format("%.1f",q.spacing or d.spacing));st(fence,d.turkey and "Клетка" or q.fence and "Забор +" or "Забор -");st(rot,"Поворот "..q.rotation*90)
+  st(run,q.running and "Пауза" or q.confirm and "Подтвердить" or "Уложить")
+  local fc,gc=0,0;for _,v in ipairs(q.manual)do if v.kind=="fence" then fc=fc+1 elseif v.kind=="gate" then gc=gc+1 end end
+  local n=q.origin and #q.points or (d.turkey and 14 or cols*rows)
+  local total=q.stock or stock(p,d.ids)
+  if q.origin then
+   local have=0;for _,pt in ipairs(q.points)do if pt.state=="done" or pt.state=="existing" then have=have+1 end end
+   st(materials,"Посажено "..have.."/"..n.." • запас "..total)
+  else st(materials,"Саженцы "..total.."/"..n) end
+  if fc>0 then
+   local f=stock(p,{"fence_item"});local g=stock(p,{"fence_gate_item"})
+   st(fenceinfo,"Забор "..f.."/"..fc.." • ворота "..g.."/"..gc);fenceinfo:Show();status:SetPosition(0,-137,0)
+  else fenceinfo:Hide();status:SetPosition(0,-113,0) end
+  st(status,q.status)
+ end
+ -- Public-to-module internal commands used only by the actual panel and regression tests.
+ q.setAnchor=function()local ok=anchor(q);q.refresh();return ok end
+ q.start=function()confirm(q);q.refresh()end;q.pause=function()stop(q,"Пауза");q.refresh()end
+ q.configure=function(kind,sz,rot,extra,fenceFlag)
+  if q.running or q.pending or not TYPES[kind] or not SIZES[sz] then return false end
+  q.type,q.size,q.rotation,q.extra,q.fence=kind,sz,math.floor(rot or 0)%4,math.max(0,math.min(2,math.floor(extra or 0))),not not fenceFlag;build(q);q.refresh();return true
+ end
+ local controls=p.HUD.controls or p.HUD;local overlay=controls:AddChild(W("BlueprintLandmarks"));overlay:SetClickable(false);overlay:Hide();q.overlay=overlay
+ if overlay.MoveToBack then pcall(overlay.MoveToBack,overlay) end
+ local markers={};q.markers=markers
+ local palette={unknown={.89,.75,.49,.8},valid={.65,.91,.49,.85},blocked={.99,.40,.29,.84},done={.49,.72,.44,.60},existing={.49,.72,.44,.60},pending={1,.84,.42,1},fence={.87,.66,.42,.9},gate={.44,.78,1,.95},bait={1,.64,.20,1}}
+ local function marker(i)
+  if markers[i] then return markers[i] end
+  local g=overlay:AddChild(W("BlueprintPoint"));g:SetClickable(false)
+  local a=g:AddChild(I("images/global.xml","square.tex"));a:SetSize(12,2);a:SetClickable(false)
+  local b=g:AddChild(I("images/global.xml","square.tex"));b:SetSize(2,12);b:SetClickable(false)
+  local t=label(g,0,12,"",17);local m={root=g,a=a,b=b,t=t};markers[i]=m;return m
+ end
+ local function project()
+  if not visible(q) or not q.origin then overlay:Hide();return end
+  local sim=rawget(_G,"TheSim");local wp=read(controls,"GetWorldPosition");local scale=read(controls,"GetScale");local sc=scale and scale.x;local syScale=scale and (scale.y or scale.x)
+  if not wp or not finite(sc) or sc<=0 or not finite(syScale) or syScale<=0 then overlay:Hide();return end
+  local px,_,pz=pos(q.p);local sw,sh=read(sim,"GetScreenSize")
+  local n=0
+  local function show(pt)
+   n=n+1;local m=markers[n]
+   if px and (pt.x-px)^2+(pt.z-pz)^2>28^2 then if m then m.root:Hide() end;return end
+   local sx,sy=read(sim,"GetScreenPos",pt.x,0,pt.z)
+   if not finite(sx) or not finite(sy) then if m then m.root:Hide() end;return end
+   if finite(sw) and finite(sh) and (sx<0 or sy<0 or sx>sw or sy>sh) then if m then m.root:Hide() end;return end
+   m=marker(n);m.root:SetPosition((sx-wp.x)/sc,(sy-wp.y)/syScale,0)
+   local code=pt.kind or pt.state;local c=palette[code] or palette.unknown
+   if m.code~=code then m.code=code;m.a:SetTint(unpack(c));m.b:SetTint(unpack(c));st(m.t,pt.kind=="gate" and "В" or pt.kind=="bait" and "Приманка" or "") end
+   m.root:Show()
+  end
+  for _,pt in ipairs(q.points)do show(pt)end;for _,pt in ipairs(q.manual)do show(pt)end
+  for i,m in pairs(markers)do if i>n then m.root:Hide() end end;overlay:Show()
+ end
+ local frame=type(overlay.StartUpdating)=="function";if frame then
+  local acc=0;overlay.OnUpdate=function(_,dt)
+   acc=acc+(finite(dt) and dt or .033)
+   local delay=#q.points+#q.manual>64 and .05 or .033
+   if not q.closed and acc>=delay then acc=0;project() end
+  end;overlay:StartUpdating()
+ end
+ local sim=rawget(_G,"TheSim")
+ if sim and type(sim.GetPersistentString)=="function" then
+  sim:GetPersistentString("mw_bp_pos",function(ok,data)if ok and type(data)=="string" and not q.closed then for line in data:gmatch("[^\n]+")do local key,x,y=line:match("^([^=]+)=([%-%d%.]+),([%-%d%.]+)$");x,y=tonumber(x),tonumber(y);if key=="_mq4blueprint" and finite(x) and finite(y) then w:SetPosition(x,y,0);break end end end end)
+  sim:GetPersistentString("mw_bp_mult",function(ok,data)if ok and type(data)=="string" and not q.closed then for line in data:gmatch("[^\n]+")do local key,n=line:match("^([^=]+)=([%d%.]+)$");n=tonumber(n);if key=="_mq4blueprint" and finite(n) then n=math.max(.5,math.min(2,n));w.MW_mult=n;w:SetScale(n,n,n);break end end end end)
+ end
+ q.task=p:DoPeriodicTask(.10,function()
+  if rawget(_G,"ThePlayer")~=p or rawget(_G,"TheWorld")~=q.world or p.HUD~=q.hud or not valid(p) then close(q);return end
+  local ok,err=pcall(tick,q);if not ok then stop(q,"Ошибка планировки");local report=rawget(_G,"TK_REPORT");if report and not q.reported then q.reported=true;report("blueprint",err) end end
+  if now()>=(q.nextRefresh or 0) or q.running or q.pending then q.nextRefresh=now()+.2;q.refresh() end;if not frame and now()>=(q.nextProject or 0) then q.nextProject=now()+.2;project() end
+ end)
+ q.refresh();return q
+end
+local last
+return function(on)
+ if on=="get" then return last end
+ if not on then if last then close(last);last=nil end;return true end
+ local p=rawget(_G,"ThePlayer");if not p or not p.HUD or not rawget(_G,"TheWorld") then return false,"Нет HUD" end
+ if last and not last.closed and last.p==p and last.hud==p.HUD and last.world==rawget(_G,"TheWorld") then return true end
+ if last then close(last);last=nil end
+ if p._tkBlueprint then close(p._tkBlueprint) end
+ local ok,q=pcall(make,p);if not ok then if p._tkBlueprint then close(p._tkBlueprint) end;return false,tostring(q) end;last=q;return true
+end
